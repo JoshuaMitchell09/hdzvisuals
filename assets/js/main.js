@@ -617,6 +617,42 @@
   }
 
   /* =========================================================
+   * Historias: reel en cámara lenta que se reproduce UNA vez
+   * al llegar a la sección y termina en el logo (sin bucle).
+   * ========================================================= */
+  const hVid = $("#historiasVideo"), hBtn = $("#historiasBtn");
+  if (hVid) {
+    let visto = false, cargado = false;
+    hVid.muted = true; hVid.defaultMuted = true; hVid.playsInline = true; hVid.loop = false;
+    const cargar = () => {
+      if (cargado) return;
+      cargado = true;
+      hVid.src = `assets/video/historias-${window.matchMedia("(max-width: 760px)").matches ? "540" : "720"}.mp4`;
+      hVid.preload = "auto";
+    };
+    const mostrarBtn = (texto) => { hBtn.textContent = texto; hBtn.hidden = false; };
+    hVid.addEventListener("ended", () => { visto = true; mostrarBtn("▶ Ver de nuevo"); });
+    hBtn.addEventListener("click", () => {
+      cargar(); hBtn.hidden = true;
+      if (hVid.ended) hVid.currentTime = 0;
+      hVid.play().catch(() => mostrarBtn("▶ Ver"));
+    });
+    if (reduce) {
+      // Sin reproducción automática para quien pidió menos movimiento
+      mostrarBtn("▶ Ver");
+    } else {
+      new IntersectionObserver(([e]) => {
+        if (e.isIntersecting) {
+          if (!visto) { cargar(); reproducir(hVid); }
+        } else if (!hVid.paused) {
+          hVid.pause(); // al salir se pausa; al volver sigue donde iba
+        }
+      }, { threshold: 0.5 }).observe(hVid);
+      new IntersectionObserver(([e]) => { if (e.isIntersecting) cargar(); }, { rootMargin: "600px 0px" }).observe(hVid);
+    }
+  }
+
+  /* =========================================================
    * Entradas + contadores + formulario
    * ========================================================= */
   const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("is-visible"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
