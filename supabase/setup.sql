@@ -34,6 +34,12 @@ create table if not exists public.sitio (
 );
 alter table public.sitio enable row level security;
 
+-- Permisos de acceso (los proyectos nuevos de Supabase no los dan automáticamente)
+grant usage on schema public to anon, authenticated;
+grant select on public.sitio to anon, authenticated;
+grant insert, update on public.sitio to authenticated;
+grant execute on function public.es_admin() to anon, authenticated;
+
 drop policy if exists "sitio: lectura pública" on public.sitio;
 create policy "sitio: lectura pública" on public.sitio
   for select using (true);
