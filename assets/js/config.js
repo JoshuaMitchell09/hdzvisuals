@@ -10,7 +10,7 @@
  * Si se dejan vacíos, la página funciona en modo local (todo se guarda en el navegador).
  */
 window.HDZ_CONFIG = {
-  SUPABASE_URL: "https://yuogvbyafoagwqbzpoox.supabase.co",
-  SUPABASE_ANON_KEY: "sb_publishable_IYMgIDs4zPuaR67JcOXH1w_wh0rNv5u",
+  SUPABASE_URL: "",
+  SUPABASE_ANON_KEY: "",
   BUCKET: "portafolio",
 };
