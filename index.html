@@ -8,57 +8,107 @@
   <meta property="og:title" content="HDZVisuals | Fotografía de conciertos en Costa Rica" />
   <meta property="og:description" content="Narrando historias a través del lente. Conciertos, festivales y eventos en Costa Rica." />
   <meta property="og:image" content="assets/img/og-image.jpg" />
-  <meta name="theme-color" content="#0b0d14" />
+  <meta name="theme-color" content="#07080d" />
   <link rel="icon" type="image/png" href="assets/img/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/css/styles.css" />
 </head>
-<body>
+<body class="is-loading">
+
+  <!-- ============ PANTALLA DE CARGA ============ -->
+  <div class="loader" id="loader" aria-hidden="true">
+    <div class="loader__half loader__half--top"></div>
+    <div class="loader__half loader__half--bottom"></div>
+    <div class="loader__center">
+      <div class="loader__logo">
+        <span class="loader__ring"></span>
+        <img src="assets/img/logo-icono.png" alt="" />
+      </div>
+      <p class="loader__count"><span id="loaderCount">0</span>%</p>
+      <p class="loader__msg" id="loaderMsg">Prueba de sonido…</p>
+    </div>
+  </div>
+
+  <div class="flash" id="flash"></div>
+  <div class="cursor" id="cursor"><span>VER</span></div>
 
   <!-- ============ NAV ============ -->
   <header class="nav" id="nav">
     <a href="#inicio" class="nav__brand" aria-label="HDZVisuals inicio">
-      <img src="assets/img/logo-icono.png" alt="" width="36" height="43" />
+      <img src="assets/img/logo-icono.png" alt="" width="30" height="36" />
       <span>HDZ<b>Visuals</b></span>
     </a>
-    <button class="nav__toggle" id="navToggle" aria-label="Abrir menú" aria-expanded="false">
-      <span></span><span></span>
-    </button>
     <nav class="nav__links" id="navLinks">
+      <a href="#destacados">Shows</a>
       <a href="#portafolio">Portafolio</a>
       <a href="#sobre-mi">Sobre mí</a>
       <a href="#servicios">Servicios</a>
-      <a href="#contacto" class="btn btn--small">Cotizar</a>
+      <a href="#contacto" class="nav__cta">Cotizar</a>
     </nav>
+    <button class="nav__toggle" id="navToggle" aria-label="Abrir menú" aria-expanded="false">
+      <span></span><span></span>
+    </button>
   </header>
 
   <!-- ============ HERO ============ -->
   <section class="hero" id="inicio">
-    <div class="hero__bg" id="heroBg"></div>
-    <div class="hero__overlay"></div>
+    <div class="hero__beams" aria-hidden="true">
+      <span class="beam" style="--x:8%;  --c:var(--pink);   --d:7s;  --r:18deg"></span>
+      <span class="beam" style="--x:28%; --c:var(--blue);   --d:9s;  --r:-14deg"></span>
+      <span class="beam" style="--x:50%; --c:var(--yellow); --d:6s;  --r:10deg"></span>
+      <span class="beam" style="--x:72%; --c:var(--green);  --d:8s;  --r:-20deg"></span>
+      <span class="beam" style="--x:92%; --c:var(--pink);   --d:10s; --r:16deg"></span>
+    </div>
+    <div class="hero__cards" id="heroCards" aria-hidden="true"><div class="hero__space" id="heroSpace"></div></div>
+    <div class="hero__haze" aria-hidden="true"></div>
+
     <div class="hero__content">
-      <p class="eyebrow"><span class="dot"></span> Fotografía de conciertos · Costa Rica</p>
-      <h1>La energía del show,<br /><span class="grad">congelada en un frame.</span></h1>
-      <p class="hero__sub">Soy HDZVisuals. Capturo la luz, el sudor y la euforia de la escena musical tica — desde el bar pequeño hasta el festival lleno.</p>
+      <p class="eyebrow"><span class="dot"></span> En vivo · Costa Rica</p>
+      <h1>
+        <span class="hero__line">La energía del show,</span>
+        <span class="hero__typed"><span class="grad" id="typed">congelada en un frame.</span><span class="caret"></span></span>
+      </h1>
+      <p class="hero__sub">Fotografía de conciertos, festivales y escena musical tica — desde el bar pequeño hasta el estadio lleno.</p>
       <div class="hero__cta">
         <a href="#portafolio" class="btn">Ver portafolio</a>
         <a href="#contacto" class="btn btn--ghost">Trabajemos juntos</a>
       </div>
     </div>
-    <a href="#portafolio" class="hero__scroll" aria-label="Bajar al portafolio">
-      <span></span>
-    </a>
+
+    <div class="eq" id="eq" aria-hidden="true"></div>
   </section>
 
-  <!-- ============ STATS / MARQUEE ============ -->
+  <!-- ============ MARQUEE ============ -->
   <div class="marquee" aria-hidden="true">
     <div class="marquee__track">
       <span>Conciertos</span><i>✦</i><span>Festivales</span><i>✦</i><span>Bandas locales</span><i>✦</i><span>Artistas internacionales</span><i>✦</i><span>Backstage</span><i>✦</i><span>Eventos</span><i>✦</i>
       <span>Conciertos</span><i>✦</i><span>Festivales</span><i>✦</i><span>Bandas locales</span><i>✦</i><span>Artistas internacionales</span><i>✦</i><span>Backstage</span><i>✦</i><span>Eventos</span><i>✦</i>
     </div>
   </div>
+
+  <!-- ============ MANIFIESTO (texto que se ilumina al bajar) ============ -->
+  <section class="manifesto" id="manifesto">
+    <div class="manifesto__sticky">
+      <p class="manifesto__label">— Narrando historias a través del lente</p>
+      <p class="manifesto__text" id="manifestoText">HDZVisuals es el espacio donde la música se vuelve imagen. Cada show nace, explota y desaparece en segundos. Yo estoy ahí para que ese momento se quede para siempre.</p>
+    </div>
+  </section>
+
+  <!-- ============ SHOWS DESTACADOS (rollo de película horizontal) ============ -->
+  <section class="film" id="destacados">
+    <div class="film__sticky">
+      <div class="film__head">
+        <p class="eyebrow">Rollo 01</p>
+        <h2>Shows destacados</h2>
+      </div>
+      <div class="film__strip">
+        <div class="film__track" id="filmTrack"></div>
+      </div>
+      <div class="film__progress"><span id="filmProgress"></span></div>
+    </div>
+  </section>
 
   <!-- ============ PORTAFOLIO ============ -->
   <section class="section" id="portafolio">
@@ -68,7 +118,7 @@
       <p class="section__lead">Una selección de shows que he tenido la dicha de fotografiar. Tocá cualquier foto para verla en grande.</p>
     </div>
 
-    <div class="filters" id="filters" role="tablist">
+    <div class="filters" id="filters">
       <button class="filter is-active" data-filter="todas">Todas</button>
       <button class="filter" data-filter="conciertos">Conciertos</button>
       <button class="filter" data-filter="festivales">Festivales</button>
@@ -105,83 +155,94 @@
     </div>
   </section>
 
-  <!-- ============ SERVICIOS ============ -->
-  <section class="section" id="servicios">
+  <!-- ============ SERVICIOS (fotos colgando del hilo, como en el cuarto oscuro) ============ -->
+  <section class="services" id="servicios">
     <div class="section__head">
       <p class="eyebrow">Servicios</p>
       <h2>¿Qué puedo hacer por vos?</h2>
+      <p class="section__lead">Recién salidas del cuarto oscuro. Pasá el mouse (o el dedo) para moverlas.</p>
     </div>
-    <div class="cards">
-      <article class="card" style="--c: var(--pink)">
-        <div class="card__icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-        </div>
-        <h3>Conciertos</h3>
-        <p>Cobertura completa del show: foso, público y ambiente. Entrega rápida para que publiqués mientras el hype sigue vivo.</p>
-      </article>
-      <article class="card" style="--c: var(--yellow)">
-        <div class="card__icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V10l7-6 7 6v11"/><path d="M9 21v-6h6v6"/></svg>
-        </div>
-        <h3>Festivales</h3>
-        <p>Jornadas largas, varios escenarios y todo el contexto: line-up, público, stands y momentos espontáneos.</p>
-      </article>
-      <article class="card" style="--c: var(--green)">
-        <div class="card__icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>
-        </div>
-        <h3>Promo de artistas</h3>
-        <p>Sesiones de retrato para bandas y solistas: fotos para portadas, prensa, Spotify y redes sociales.</p>
-      </article>
-      <article class="card" style="--c: var(--blue)">
-        <div class="card__icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>
-        </div>
-        <h3>Eventos y más</h3>
-        <p>También cubro eventos corporativos, lanzamientos, fiestas y fotografía general. Si tiene buena luz (o no), lo hacemos.</p>
-      </article>
+    <div class="line" id="line">
+      <div class="line__inner" id="lineInner">
+        <svg class="line__svg" id="lineSvg" aria-hidden="true"><path id="linePath" /></svg>
+        <article class="hang" style="--c: var(--pink)">
+          <span class="hang__clip"></span>
+          <div class="hang__photo" data-seed="3"></div>
+          <div class="hang__body">
+            <h3>Conciertos</h3>
+            <p>Cobertura completa del show: foso, público y ambiente. Entrega rápida para publicar mientras el hype sigue vivo.</p>
+          </div>
+        </article>
+        <article class="hang" style="--c: var(--yellow)">
+          <span class="hang__clip"></span>
+          <div class="hang__photo" data-seed="7"></div>
+          <div class="hang__body">
+            <h3>Festivales</h3>
+            <p>Jornadas largas, varios escenarios y todo el contexto: line-up, público, stands y momentos espontáneos.</p>
+          </div>
+        </article>
+        <article class="hang" style="--c: var(--green)">
+          <span class="hang__clip"></span>
+          <div class="hang__photo" data-seed="11"></div>
+          <div class="hang__body">
+            <h3>Promo de artistas</h3>
+            <p>Sesiones para bandas y solistas: portadas, prensa, Spotify y redes sociales.</p>
+          </div>
+        </article>
+        <article class="hang" style="--c: var(--blue)">
+          <span class="hang__clip"></span>
+          <div class="hang__photo" data-seed="16"></div>
+          <div class="hang__body">
+            <h3>Eventos y más</h3>
+            <p>Eventos corporativos, lanzamientos, fiestas y fotografía general. Con buena luz… o sin ella.</p>
+          </div>
+        </article>
+      </div>
     </div>
   </section>
 
-  <!-- ============ CONTACTO ============ -->
-  <section class="section contact" id="contacto">
-    <div class="contact__box">
-      <div class="contact__info">
-        <p class="eyebrow">Contacto</p>
-        <h2>¿Tenés un show<br />próximamente?</h2>
-        <p>Contame la fecha, el lugar y qué necesitás. Te respondo lo antes posible con disponibilidad y cotización.</p>
-        <ul class="contact__links">
-          <!-- TODO: Cambiá estos enlaces por tus redes reales -->
-          <li><a href="https://instagram.com/hdzvisuals" target="_blank" rel="noopener">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
-            @hdzvisuals</a></li>
-          <li><a href="https://wa.me/50600000000" target="_blank" rel="noopener">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.2-4.4A9 9 0 1 1 21 12z"/></svg>
-            WhatsApp</a></li>
-          <li><a href="mailto:contacto@hdzvisuals.com">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
-            contacto@hdzvisuals.com</a></li>
-        </ul>
-      </div>
-      <form class="contact__form" id="contactForm">
-        <label>Nombre<input type="text" name="nombre" required placeholder="Tu nombre o el de tu banda" /></label>
-        <div class="row">
-          <label>Fecha del evento<input type="date" name="fecha" /></label>
-          <label>Tipo
-            <select name="tipo">
-              <option>Concierto</option>
-              <option>Festival</option>
-              <option>Sesión promo</option>
-              <option>Evento</option>
-              <option>Otro</option>
-            </select>
-          </label>
+  <!-- ============ CONTACTO (con collage de fondo) ============ -->
+  <section class="contact" id="contacto">
+    <div class="collage" id="collage" aria-hidden="true"><div class="collage__track" id="collageTrack"></div></div>
+    <div class="contact__inner">
+      <p class="contact__kicker">¿Tenés un show próximamente?</p>
+      <h2 class="contact__pill">HABLEMOS</h2>
+      <div class="contact__box">
+        <div class="contact__info">
+          <p>Contame la fecha, el lugar y qué necesitás. Te respondo lo antes posible con disponibilidad y cotización.</p>
+          <ul class="contact__links">
+            <!-- TODO: Cambiá estos enlaces por tus redes reales -->
+            <li><a href="https://instagram.com/hdzvisuals" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
+              @hdzvisuals</a></li>
+            <li><a href="https://wa.me/50600000000" target="_blank" rel="noopener">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.2-4.4A9 9 0 1 1 21 12z"/></svg>
+              WhatsApp</a></li>
+            <li><a href="mailto:contacto@hdzvisuals.com">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+              contacto@hdzvisuals.com</a></li>
+          </ul>
         </div>
-        <label>Lugar<input type="text" name="lugar" placeholder="Ej: Pepper's Club, Estadio Nacional, Jazz Café…" /></label>
-        <label>Mensaje<textarea name="mensaje" rows="4" placeholder="Contame un poco del proyecto"></textarea></label>
-        <button type="submit" class="btn btn--full">Enviar por WhatsApp</button>
-        <p class="form__note">Se abrirá WhatsApp con tu mensaje listo para enviar.</p>
-      </form>
+        <form class="contact__form" id="contactForm">
+          <label>Nombre<input type="text" name="nombre" required placeholder="Tu nombre o el de tu banda" /></label>
+          <div class="row">
+            <label>Fecha del evento<input type="date" name="fecha" /></label>
+            <label>Tipo
+              <select name="tipo">
+                <option>Concierto</option>
+                <option>Festival</option>
+                <option>Sesión promo</option>
+                <option>Evento</option>
+                <option>Otro</option>
+              </select>
+            </label>
+          </div>
+          <label>Lugar<input type="text" name="lugar" placeholder="Ej: Pepper's Club, Estadio Nacional, Jazz Café…" /></label>
+          <label>Mensaje<textarea name="mensaje" rows="3" placeholder="Contame un poco del proyecto"></textarea></label>
+          <button type="submit" class="btn btn--full">Enviar por WhatsApp</button>
+          <p class="form__note">Se abrirá WhatsApp con tu mensaje listo para enviar.</p>
+        </form>
+      </div>
     </div>
   </section>
 
