@@ -9,15 +9,25 @@
   let data = null;
 
   /* ---------- Ayudas de medios ---------- */
+  // Intenta reproducir; si el navegador lo bloquea (ahorro de batería, etc.), reintenta al primer toque o scroll
+  function reproducir(v) {
+    const p = v.play();
+    if (p && p.catch) p.catch(() => {
+      const otraVez = () => { v.play().catch(() => {}); ["pointerdown", "touchstart", "scroll", "keydown"].forEach((ev) => window.removeEventListener(ev, otraVez)); };
+      ["pointerdown", "touchstart", "scroll", "keydown"].forEach((ev) => window.addEventListener(ev, otraVez, { once: true, passive: true }));
+    });
+  }
   // Crea un <img> o <video> para una referencia (o ilustración si no hay)
   function medio(ref, { fondo = 0, w = 600, h = 800, autoplay = false, controls = false, lazy = true } = {}) {
     const url = H.url(ref);
     if (ref && ref.tipo === "video" && url) {
       const v = document.createElement("video");
+      // Safari/iPhone exige estos atributos para reproducir solo
+      v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
+      v.muted = true; v.defaultMuted = true; v.loop = true; v.playsInline = true;
       v.src = url;
-      v.muted = true; v.loop = true; v.playsInline = true;
       v.preload = autoplay ? "auto" : "metadata";
-      if (autoplay) { v.autoplay = true; v.play().catch(() => {}); }
+      if (autoplay) { v.autoplay = true; reproducir(v); }
       if (controls) { v.controls = true; v.muted = false; v.loop = false; }
       return v;
     }
@@ -117,7 +127,7 @@
       actual = i;
       const el = els[i];
       el.classList.add("is-on");
-      if (el.tagName === "VIDEO") { el.preload = "auto"; el.play().catch(() => {}); }
+      if (el.tagName === "VIDEO") { el.preload = "auto"; reproducir(el); }
       if (prev && prev !== el) {
         prev.classList.remove("is-on");
         if (prev.tagName === "VIDEO") setTimeout(() => prev.pause(), 900);
