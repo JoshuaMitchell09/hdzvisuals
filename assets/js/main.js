@@ -142,6 +142,36 @@
       if (els.length > 1 && !reduce) introTimer = setTimeout(() => mostrar((actual + 1) % els.length), CLIP_SEG);
     };
     mostrar(0);
+    // Pausa/reanuda la rotación de la burbuja mientras se ve el reel horizontal
+    H.introPausar = () => { clearTimeout(introTimer); const el = els[actual]; if (el && el.tagName === "VIDEO") el.pause(); };
+    H.introReanudar = () => { clearTimeout(introTimer); mostrar(actual < 0 ? 0 : actual); };
+    if (reel) { introMedia.appendChild(reel); if (reelVisible) H.introPausar(); }
+  }
+
+  /* ---------- Reel horizontal en cámara lenta ----------
+   * La burbuja queda igual. Cuando ya se abrió y aparece «Narrando
+   * historias a través del lente», se reproduce UNA vez el reel
+   * (≈10 s por video) y termina en el logo. No se repite. */
+  let reel = null, reelVisible = false, reelTermino = false;
+  if (!reduce) {
+    reel = document.createElement("video");
+    reel.className = "intro__reel";
+    reel.setAttribute("muted", ""); reel.setAttribute("playsinline", ""); reel.setAttribute("webkit-playsinline", "");
+    reel.muted = true; reel.defaultMuted = true; reel.playsInline = true; reel.loop = false; reel.preload = "auto";
+    reel.src = `assets/video/historias-${window.matchMedia("(max-width: 760px)").matches ? "540" : "720"}.mp4`;
+    reel.addEventListener("ended", () => { reelTermino = true; });
+  }
+  function reelMostrar(si) {
+    if (!reel || si === reelVisible) return;
+    reelVisible = si;
+    reel.classList.toggle("is-on", si);
+    if (si) {
+      H.introPausar && H.introPausar();
+      if (!reelTermino) reel.play().catch(() => {});
+    } else {
+      reel.pause();
+      H.introReanudar && H.introReanudar();
+    }
   }
   const recEl = $("#recTime");
   const recStart = Date.now();
@@ -373,6 +403,9 @@
     tag.style.opacity = tp;
     tag.style.transform = `translateY(${(1 - tp) * 30}px)`;
     $("#introShade").style.opacity = tp;
+    // reel horizontal: entra con la frase, sale al volver a la burbuja o al dejar el intro
+    if (tp > 0.6 && ir.bottom > vh * 0.4) reelMostrar(true);
+    else if (tp < 0.3 || ir.bottom < 0) reelMostrar(false);
     // manifiesto
     const mr = manifesto.getBoundingClientRect();
     const mp = clamp(-mr.top / (mr.height - vh), 0, 1);
@@ -614,42 +647,6 @@
       cursor.style.transform = `translate3d(${cx}px,${cy}px,0)`;
       requestAnimationFrame(mover);
     })();
-  }
-
-  /* =========================================================
-   * Historias: reel en cámara lenta que se reproduce UNA vez
-   * al llegar a la sección y termina en el logo (sin bucle).
-   * ========================================================= */
-  const hVid = $("#historiasVideo"), hBtn = $("#historiasBtn");
-  if (hVid) {
-    let visto = false, cargado = false;
-    hVid.muted = true; hVid.defaultMuted = true; hVid.playsInline = true; hVid.loop = false;
-    const cargar = () => {
-      if (cargado) return;
-      cargado = true;
-      hVid.src = `assets/video/historias-${window.matchMedia("(max-width: 760px)").matches ? "540" : "720"}.mp4`;
-      hVid.preload = "auto";
-    };
-    const mostrarBtn = (texto) => { hBtn.textContent = texto; hBtn.hidden = false; };
-    hVid.addEventListener("ended", () => { visto = true; mostrarBtn("▶ Ver de nuevo"); });
-    hBtn.addEventListener("click", () => {
-      cargar(); hBtn.hidden = true;
-      if (hVid.ended) hVid.currentTime = 0;
-      hVid.play().catch(() => mostrarBtn("▶ Ver"));
-    });
-    if (reduce) {
-      // Sin reproducción automática para quien pidió menos movimiento
-      mostrarBtn("▶ Ver");
-    } else {
-      new IntersectionObserver(([e]) => {
-        if (e.isIntersecting) {
-          if (!visto) { cargar(); reproducir(hVid); }
-        } else if (!hVid.paused) {
-          hVid.pause(); // al salir se pausa; al volver sigue donde iba
-        }
-      }, { threshold: 0.5 }).observe(hVid);
-      new IntersectionObserver(([e]) => { if (e.isIntersecting) cargar(); }, { rootMargin: "600px 0px" }).observe(hVid);
-    }
   }
 
   /* =========================================================
