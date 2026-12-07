@@ -61,9 +61,55 @@ window.HDZ = window.HDZ || {};
     ],
   });
 
+  /* ---------- Supabase ---------- */
+  const CFG = window.HDZ_CONFIG || {};
+  const BUCKET = CFG.BUCKET || "portafolio";
+  H.modo = CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY ? "supabase" : "local";
+  let sbp;
+  H.sb = () =>
+    sbp ||
+    (sbp = new Promise((res, rej) => {
+      const crear = () => res(window.supabase.createClient(CFG.SUPABASE_URL.replace(/\/$/, ""), CFG.SUPABASE_ANON_KEY));
+      if (window.supabase) return crear();
+      const sc = document.createElement("script");
+      sc.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
+      sc.onload = crear;
+      sc.onerror = () => rej(new Error("No se pudo cargar la librería de Supabase"));
+      document.head.appendChild(sc);
+    }));
+  H.auth = {
+    async usuario() {
+      const sb = await H.sb();
+      const { data } = await sb.auth.getSession();
+      return data.session ? data.session.user : null;
+    },
+    async entrar(email, password) {
+      const sb = await H.sb();
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw new Error(error.message === "Invalid login credentials" ? "Correo o contraseña incorrectos" : error.message);
+      const { data: ok, error: e2 } = await sb.rpc("es_admin");
+      if (e2) throw new Error("No se pudo verificar el permiso: " + e2.message);
+      if (!ok) { await sb.auth.signOut(); throw new Error("Este correo no está autorizado como administrador"); }
+    },
+    async salir() { const sb = await H.sb(); await sb.auth.signOut(); },
+  };
+
   /* ---------- Cargar / guardar ---------- */
   H.origen = "nuevo";
   H.cargar = async () => {
+    if (H.modo === "supabase") {
+      try {
+        const sb = await H.sb();
+        const { data, error } = await sb.from("sitio").select("data").eq("id", 1).maybeSingle();
+        if (error) throw error;
+        if (data && data.data) { H.origen = "supabase"; return data.data; }
+        H.origen = "supabase";
+        return window.PORTAFOLIO ? JSON.parse(JSON.stringify(window.PORTAFOLIO)) : H.DEFAULT();
+      } catch (e) {
+        console.error("Supabase no respondió, uso lo publicado", e);
+        H.errorRemoto = e.message || String(e);
+      }
+    }
     let local = null;
     try { local = await idb.get("estado", "portafolio"); } catch (e) { console.warn("IndexedDB no disponible", e); }
     if (local) { H.origen = "local"; return local; }
@@ -72,6 +118,13 @@ window.HDZ = window.HDZ || {};
     return H.DEFAULT();
   };
   H.guardar = async (data) => {
+    if (H.modo === "supabase") {
+      const sb = await H.sb();
+      const { error } = await sb.from("sitio").upsert({ id: 1, data, updated_at: new Date().toISOString() });
+      if (error) throw new Error(error.message.includes("row-level security") ? "Tu sesión no tiene permiso para guardar. Volvé a iniciar sesión." : error.message);
+      H.origen = "supabase";
+      return;
+    }
     await idb.put("estado", "portafolio", data);
     H.origen = "local";
   };
@@ -123,11 +176,25 @@ window.HDZ = window.HDZ || {};
   H.agregarArchivo = async (file) => {
     const blob = await optimizar(file);
     const id = H.uid();
+    if (H.modo === "supabase") {
+      if (blob.size > 50 * 1024 * 1024) throw new Error("pesa más de 50 MB (límite de Supabase gratis). Comprimilo antes de subirlo.");
+      const sb = await H.sb();
+      const ext = H.extDe(blob, file.name);
+      const ruta = `media/${id}.${ext}`;
+      const { error } = await sb.storage.from(BUCKET).upload(ruta, blob, { contentType: blob.type || file.type, cacheControl: "31536000", upsert: false });
+      if (error) throw new Error(error.message);
+      const { data } = sb.storage.from(BUCKET).getPublicUrl(ruta);
+      return { id, tipo: file.type.startsWith("video/") ? "video" : "img", ext, src: data.publicUrl, ruta, nombre: file.name };
+    }
     await idb.put("media", id, blob);
     urls.set(id, URL.createObjectURL(blob));
     return { id, tipo: file.type.startsWith("video/") ? "video" : "img", ext: H.extDe(blob, file.name), nombre: file.name };
   };
   H.borrarArchivo = async (ref) => {
+    if (ref && ref.ruta && H.modo === "supabase") {
+      try { const sb = await H.sb(); await sb.storage.from(BUCKET).remove([ref.ruta]); } catch (e) { console.warn(e); }
+      return;
+    }
     if (!ref || ref.src) return;
     try { await idb.del("media", ref.id); } catch { /* ignore */ }
     const u = urls.get(ref.id);
@@ -178,6 +245,12 @@ window.HDZ = window.HDZ || {};
     fin.setUint32(12, tamCentral, true); fin.setUint32(16, offset, true);
     return new Blob([...partes, ...central, fin.buffer], { type: "application/zip" });
   }
+  // Respaldo (solo datos) para el modo Supabase
+  H.respaldo = (data) => new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  // Datos guardados en este navegador (para pasarlos a Supabase)
+  H.localGuardado = async () => { try { return await idb.get("estado", "portafolio"); } catch { return null; } };
+  H.blobLocal = async (id) => { try { return await idb.get("media", id); } catch { return null; } };
+
   // Genera el zip para publicar: assets/portafolio.js + assets/media/*
   H.exportar = async (data) => {
     const copia = JSON.parse(JSON.stringify(data));

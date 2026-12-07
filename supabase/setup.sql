@@ -1,0 +1,68 @@
+-- =====================================================================
+-- HDZVisuals — configuración de Supabase
+-- Pegá TODO esto en: Supabase → SQL Editor → New query → Run
+-- Antes, cambiá TU_CORREO@ejemplo.com por el correo del administrador.
+-- =====================================================================
+
+-- 1) Quién puede editar el portafolio
+create table if not exists public.admins (
+  email text primary key
+);
+alter table public.admins enable row level security;  -- nadie la puede leer desde la web
+
+insert into public.admins (email) values ('TU_CORREO@ejemplo.com')
+on conflict do nothing;
+
+create or replace function public.es_admin()
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1 from public.admins
+    where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
+$$;
+
+-- 2) Datos del portafolio (categorías, artistas y referencias a archivos)
+create table if not exists public.sitio (
+  id int primary key,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.sitio enable row level security;
+
+drop policy if exists "sitio: lectura pública" on public.sitio;
+create policy "sitio: lectura pública" on public.sitio
+  for select using (true);
+
+drop policy if exists "sitio: admin inserta" on public.sitio;
+create policy "sitio: admin inserta" on public.sitio
+  for insert to authenticated with check (public.es_admin());
+
+drop policy if exists "sitio: admin edita" on public.sitio;
+create policy "sitio: admin edita" on public.sitio
+  for update to authenticated using (public.es_admin()) with check (public.es_admin());
+
+-- 3) Bucket público para fotos y videos (máx. 50 MB por archivo en el plan gratis)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('portafolio', 'portafolio', true, 52428800, array['image/*', 'video/*'])
+on conflict (id) do update set public = true;
+
+drop policy if exists "portafolio: lectura pública" on storage.objects;
+create policy "portafolio: lectura pública" on storage.objects
+  for select using (bucket_id = 'portafolio');
+
+drop policy if exists "portafolio: admin sube" on storage.objects;
+create policy "portafolio: admin sube" on storage.objects
+  for insert to authenticated with check (bucket_id = 'portafolio' and public.es_admin());
+
+drop policy if exists "portafolio: admin actualiza" on storage.objects;
+create policy "portafolio: admin actualiza" on storage.objects
+  for update to authenticated using (bucket_id = 'portafolio' and public.es_admin());
+
+drop policy if exists "portafolio: admin borra" on storage.objects;
+create policy "portafolio: admin borra" on storage.objects
+  for delete to authenticated using (bucket_id = 'portafolio' and public.es_admin());

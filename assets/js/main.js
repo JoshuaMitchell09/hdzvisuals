@@ -609,6 +609,6 @@
     H.render();
     datosListos = true;
     router();
-    document.dispatchEvent(new CustomEvent("hdz:listo"));
+    setTimeout(() => document.dispatchEvent(new CustomEvent("hdz:listo")), 0);
   })();
 })();

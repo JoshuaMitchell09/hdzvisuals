@@ -31,7 +31,7 @@
 .adm__card p.help { color: var(--muted); font-size: .8rem; margin: -.4rem 0 .9rem; }
 .adm__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .8rem; }
 .adm label { display: grid; gap: .35rem; font-size: .75rem; color: var(--muted); font-weight: 500; }
-.adm input[type=text], .adm input[type=password], .adm textarea, .adm select {
+.adm input[type=text], .adm input[type=email], .adm input[type=password], .adm textarea, .adm select {
   font: inherit; font-size: .9rem; color: var(--text); background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 10px; padding: .65rem .8rem; color-scheme: dark; width: 100%;
 }
 .adm input:focus, .adm textarea:focus, .adm select:focus { outline: none; border-color: var(--pink); }

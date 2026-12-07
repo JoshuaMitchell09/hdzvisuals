@@ -2,8 +2,8 @@
  * HDZVisuals — Panel de administración
  * Abrilo con el enlace "Administrar" del pie de página o con #admin en la dirección.
  * ---------------------------------------------------------------
- * PIN para entrar. Cambialo aquí. (Es solo para ocultar el panel a los
- * visitantes: los cambios se guardan en el navegador de quien los hace.)
+ * - Con Supabase configurado (assets/js/config.js): se entra con correo y contraseña.
+ * - Sin Supabase (modo local): se entra con este PIN. Cambialo aquí.
  */
 const ADMIN_PIN = "hdz2026";
 
@@ -33,7 +33,43 @@ const ADMIN_PIN = "hdz2026";
     root.classList.add("is-open");
     root.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
+    if (H.modo === "supabase") {
+      root.innerHTML = '<div class="adm alogin"><p>Conectando…</p></div>';
+      H.auth.usuario().then((u) => { usuario = u; u ? pintar() : loginSupabase(); }).catch((e) => loginSupabase(e.message));
+      return;
+    }
     sessionStorage.getItem("hdz-admin") === "ok" ? pintar() : login();
+  }
+  let usuario = null;
+  function loginSupabase(msg = "") {
+    root.innerHTML = `
+      <div class="adm alogin">
+        <img src="assets/img/logo-icono.png" alt="" />
+        <h2>Administrar portafolio</h2>
+        <p>Iniciá sesión con tu cuenta de administrador.</p>
+        <form id="loginForm">
+          <input type="email" id="email" placeholder="Correo" autocomplete="username" required />
+          <input type="password" id="pass" placeholder="Contraseña" autocomplete="current-password" required />
+          <p class="err" id="err">${esc(msg)}</p>
+          <button class="abtn abtn--pink" type="submit" id="entrar">Entrar</button>
+          <button class="abtn" type="button" id="cancel">Cancelar</button>
+        </form>
+      </div>`;
+    $("#loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("#entrar").disabled = true;
+      $("#err").textContent = "";
+      try {
+        await H.auth.entrar($("#email").value.trim(), $("#pass").value);
+        usuario = await H.auth.usuario();
+        pintar();
+      } catch (err) {
+        $("#err").textContent = err.message;
+        $("#entrar").disabled = false;
+      }
+    });
+    $("#cancel").addEventListener("click", cerrar);
+    setTimeout(() => $("#email") && $("#email").focus(), 50);
   }
   function cerrar() {
     root.classList.remove("is-open");
@@ -44,6 +80,7 @@ const ADMIN_PIN = "hdz2026";
   function revisarHash() { if (location.hash === "#admin") abrir(); }
   window.addEventListener("hashchange", revisarHash);
   document.addEventListener("hdz:listo", revisarHash);
+  if (H.data) setTimeout(revisarHash, 0);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && root.classList.contains("is-open")) cerrar();
   });
@@ -107,7 +144,7 @@ const ADMIN_PIN = "hdz2026";
     if (!lista.length) { avisar("Elegí fotos o videos"); return out; }
     for (let i = 0; i < lista.length; i++) {
       if (prog) prog.textContent = `Procesando ${i + 1} de ${lista.length}…`;
-      if (lista[i].type.startsWith("video/") && lista[i].size > 150e6) {
+      if (H.modo !== "supabase" && lista[i].type.startsWith("video/") && lista[i].size > 150e6) {
         alert(`"${lista[i].name}" pesa más de 150 MB. Comprimilo antes de subirlo para que la página cargue bien.`);
         continue;
       }
@@ -150,7 +187,10 @@ const ADMIN_PIN = "hdz2026";
     data = H.data;
     if (sel.tipo === "cat" && !cat(sel.id)) sel = { tipo: "intro" };
     if (sel.tipo === "artista" && !(cat(sel.cat)?.artistas || []).some((a) => a.id === sel.id)) sel = { tipo: "cat", id: sel.cat };
-    const origen = { local: "Hay cambios guardados <b>en este navegador</b>.", publicado: "Mostrando el portafolio <b>publicado</b>.", nuevo: "Portafolio <b>vacío</b>: empezá a subir fotos." }[H.origen];
+    const sb = H.modo === "supabase";
+    const origen = sb
+      ? (H.errorRemoto ? `<b style="color:#ff7b93">Sin conexión con Supabase:</b> ${esc(H.errorRemoto)}` : `Conectado a <b>Supabase</b>${usuario ? " como <b>" + esc(usuario.email) + "</b>" : ""}. Los cambios se publican al instante.`)
+      : { local: "Hay cambios guardados <b>en este navegador</b>.", publicado: "Mostrando el portafolio <b>publicado</b>.", nuevo: "Portafolio <b>vacío</b>: empezá a subir fotos." }[H.origen];
     root.innerHTML = `
       <div class="adm">
         <aside class="adm__side">
@@ -168,9 +208,13 @@ const ADMIN_PIN = "hdz2026";
           </nav>
           <div class="adm__foot">
             <p class="adm__status">${origen}</p>
+            ${sb ? `
+            <button class="abtn abtn--sm" id="migrar" hidden>⬆ Subir lo guardado en este navegador</button>
+            <button class="abtn abtn--sm" id="respaldo">⬇ Descargar respaldo</button>
+            <button class="abtn abtn--sm abtn--danger" id="salir">Cerrar sesión</button>` : `
             <button class="abtn abtn--pink" id="exportar">⬇ Descargar para publicar</button>
             <button class="abtn abtn--sm" id="ayuda">¿Cómo publico?</button>
-            ${H.origen === "local" ? '<button class="abtn abtn--sm abtn--danger" id="descartar">Descartar cambios locales</button>' : ""}
+            ${H.origen === "local" ? '<button class="abtn abtn--sm abtn--danger" id="descartar">Descartar cambios locales</button>' : ""}`}
           </div>
         </aside>
         <section class="adm__main">
@@ -182,9 +226,12 @@ const ADMIN_PIN = "hdz2026";
     $$("[data-go]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "intro" }; pintar(); }));
     $$("[data-cat]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "cat", id: b.dataset.cat }; pintar(); }));
     $("#addCat").addEventListener("click", nuevaCategoria);
-    $("#exportar").addEventListener("click", exportar);
-    $("#ayuda").addEventListener("click", ayuda);
+    $("#exportar")?.addEventListener("click", exportar);
+    $("#ayuda")?.addEventListener("click", ayuda);
     $("#descartar")?.addEventListener("click", descartar);
+    $("#respaldo")?.addEventListener("click", respaldo);
+    $("#salir")?.addEventListener("click", async () => { await H.auth.salir(); usuario = null; cerrar(); avisar("Sesión cerrada"); });
+    if (sb) H.localGuardado().then((l) => { if (l && $("#migrar")) { $("#migrar").hidden = false; $("#migrar").onclick = () => migrar(l); } });
     if (sel.tipo === "intro") pIntro();
     else if (sel.tipo === "cat") pCategoria(cat(sel.id));
     else pArtista(cat(sel.cat), cat(sel.cat).artistas.find((a) => a.id === sel.id));
@@ -482,6 +529,41 @@ const ADMIN_PIN = "hdz2026";
       "3. Subí esos archivos a tu hosting (GitHub, Netlify, etc.).\n\n" +
       "Mientras tanto, todo lo que subas queda guardado en este navegador y lo ves aquí mismo."
     );
+  }
+  function respaldo() {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(H.respaldo(data));
+    a.download = `hdzvisuals-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  // Sube a Supabase lo que se había guardado en este navegador (modo local)
+  async function migrar(local) {
+    if (!confirm("¿Subir a Supabase las fotos, artistas y categorías guardados en este navegador?\n\nReemplaza el contenido actual de Supabase.")) return;
+    const b = $("#migrar");
+    b.disabled = true;
+    const copia = JSON.parse(JSON.stringify(local));
+    const refs = H.todasLasRefs(copia).filter((r) => !r.src);
+    const nuevos = new Map();
+    let n = 0;
+    try {
+      for (const r of refs) {
+        if (!nuevos.has(r.id)) {
+          b.textContent = `Subiendo ${++n}…`;
+          const blob = await H.blobLocal(r.id);
+          if (!blob) continue;
+          nuevos.set(r.id, await H.agregarArchivo(new File([blob], `${r.id}.${r.ext || H.extDe(blob)}`, { type: blob.type })));
+        }
+        const nr = nuevos.get(r.id);
+        if (nr) Object.assign(r, { id: nr.id, src: nr.src, ruta: nr.ruta, ext: nr.ext });
+      }
+      data = copia;
+      await guardar("Listo: todo quedó en Supabase");
+    } catch (e) {
+      alert("Se detuvo la subida: " + e.message);
+      b.disabled = false;
+      b.textContent = "⬆ Subir lo guardado en este navegador";
+    }
   }
   async function descartar() {
     if (!confirm("¿Borrar los cambios guardados en este navegador y volver a lo publicado?\n\nDescargá primero el zip si querés conservarlos.")) return;
