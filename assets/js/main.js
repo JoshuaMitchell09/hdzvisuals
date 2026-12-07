@@ -1,426 +1,230 @@
 (() => {
-  const CARPETA = "assets/conciertos/";
-  const fotos = (window.FOTOS || []).filter((f) => f && f.archivo);
-  const hayFotos = fotos.length > 0;
-  const $ = (s) => document.querySelector(s);
-  const $$ = (s) => Array.from(document.querySelectorAll(s));
+  const H = window.HDZ;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const fine = window.matchMedia("(pointer: fine)").matches;
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  const urlFoto = (f) => CARPETA + encodeURI(f.archivo);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let data = null;
 
-  /* =========================================================
-   * Ilustraciones de escenario (se usan mientras no haya fotos)
-   * ========================================================= */
-  const PAL = ["#f04a72", "#fdd06a", "#0ad69c", "#128db8", "#8b5cf6"];
-  function rng(seed) {
-    let s = (seed * 9301 + 49297) % 233280 || 1;
-    return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-  }
-  const svgCache = {};
-  function escenario(seed, w = 600, h = 800) {
-    const key = `${seed}-${w}-${h}`;
-    if (svgCache[key]) return svgCache[key];
-    const r = rng(seed + 7);
-    const c1 = PAL[seed % 5], c2 = PAL[(seed + 2) % 5];
-    let defs = `<radialGradient id="hz" cx="50%" cy="0%" r="85%"><stop offset="0" stop-color="${c1}" stop-opacity=".5"/><stop offset="1" stop-color="${c1}" stop-opacity="0"/></radialGradient>`;
-    defs += `<radialGradient id="bk" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="${c2}" stop-opacity=".85"/><stop offset="1" stop-color="${c2}" stop-opacity="0"/></radialGradient>`;
-    let body = `<rect width="${w}" height="${h}" fill="#06070b"/><rect width="${w}" height="${h}" fill="url(#hz)"/>`;
-    const by = h * (0.7 + r() * 0.06);
-    // haces de luz
-    const n = 4 + Math.floor(r() * 3);
-    for (let i = 0; i < n; i++) {
-      const col = r() < 0.5 ? c1 : c2;
-      const x0 = w * (0.08 + r() * 0.84);
-      const x1 = x0 + (r() - 0.5) * w * 0.9;
-      const sp = w * (0.07 + r() * 0.12);
-      defs += `<linearGradient id="b${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".75"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient>`;
-      body += `<polygon points="${x0 - 3},0 ${x0 + 3},0 ${x1 + sp},${h} ${x1 - sp},${h}" fill="url(#b${i})"/>`;
-      body += `<circle cx="${x0}" cy="4" r="16" fill="${col}" opacity=".55"/><circle cx="${x0}" cy="4" r="5" fill="#fff"/>`;
+  /* ---------- Ayudas de medios ---------- */
+  // Crea un <img> o <video> para una referencia (o ilustración si no hay)
+  function medio(ref, { fondo = 0, w = 600, h = 800, autoplay = false, controls = false, lazy = true } = {}) {
+    const url = H.url(ref);
+    if (ref && ref.tipo === "video" && url) {
+      const v = document.createElement("video");
+      v.src = url;
+      v.muted = true; v.loop = true; v.playsInline = true;
+      v.preload = autoplay ? "auto" : "metadata";
+      if (autoplay) { v.autoplay = true; v.play().catch(() => {}); }
+      if (controls) { v.controls = true; v.muted = false; v.loop = false; }
+      return v;
     }
-    // artista
-    const px = w * (0.32 + r() * 0.36), H = h * 0.42;
-    body += `<ellipse cx="${px}" cy="${by - H * 0.6}" rx="${H * 0.55}" ry="${H * 0.6}" fill="url(#bk)"/>`;
-    const k = "#030305";
-    const up = r() < 0.5 ? 1 : -1;
-    body += `<g fill="${k}" stroke="${k}" stroke-linecap="round">`;
-    body += `<circle cx="${px}" cy="${by - H * 0.86}" r="${H * 0.075}" stroke="none"/>`;
-    body += `<path stroke="none" d="M${px - H * 0.12},${by - H * 0.74} L${px + H * 0.12},${by - H * 0.74} L${px + H * 0.09},${by - H * 0.36} L${px + H * 0.13},${by} L${px + H * 0.04},${by} L${px},${by - H * 0.3} L${px - H * 0.04},${by} L${px - H * 0.13},${by} L${px - H * 0.09},${by - H * 0.36} Z"/>`;
-    body += `<line x1="${px + up * H * 0.1}" y1="${by - H * 0.7}" x2="${px + up * H * 0.27}" y2="${by - H * 1.02}" stroke-width="${H * 0.055}"/>`;
-    body += `<line x1="${px - up * H * 0.1}" y1="${by - H * 0.7}" x2="${px - up * H * 0.06}" y2="${by - H * 0.84}" stroke-width="${H * 0.055}"/>`;
-    body += `<line x1="${px - up * H * 0.22}" y1="${by}" x2="${px - up * H * 0.1}" y2="${by - H * 0.82}" stroke-width="${H * 0.015}"/>`;
-    body += `</g>`;
-    // tarima
-    body += `<rect y="${by}" width="${w}" height="${h - by}" fill="#08090e"/><rect y="${by}" width="${w}" height="2" fill="${c1}" opacity=".6"/>`;
-    // público
-    for (let row = 0; row < 3; row++) {
-      const y = by + (h - by) * (0.35 + row * 0.28);
-      const sc = 1 + row * 0.35;
-      const step = 26 * sc;
-      for (let x = -10; x < w + 20; x += step * (0.7 + r() * 0.5)) {
-        const hr = (9 + r() * 5) * sc;
-        const col = row === 2 ? "#000" : row === 1 ? "#030305" : "#06070a";
-        if (r() < 0.22) {
-          const ang = (r() - 0.5) * 0.7;
-          const len = (55 + r() * 35) * sc;
-          const ax = x + Math.sin(ang) * len, ay = y - Math.cos(ang) * len;
-          body += `<line x1="${x}" y1="${y}" x2="${ax}" y2="${ay}" stroke="${col}" stroke-width="${5 * sc}" stroke-linecap="round"/>`;
-          if (r() < 0.45) body += `<rect x="${ax - 4 * sc}" y="${ay - 12 * sc}" width="${8 * sc}" height="${13 * sc}" rx="${1.5 * sc}" fill="#d9ecff" opacity=".9"/>`;
-        }
-        body += `<circle cx="${x}" cy="${y}" r="${hr}" fill="${col}"/><rect x="${x - hr * 1.5}" y="${y + hr * 0.6}" width="${hr * 3}" height="${h}" rx="${hr}" fill="${col}"/>`;
-      }
-    }
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><defs>${defs}</defs>${body}</svg>`;
-    return (svgCache[key] = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg));
+    const img = new Image();
+    if (lazy) img.loading = "lazy";
+    img.decoding = "async";
+    img.alt = "";
+    img.src = url || H.escenario(fondo, w, h);
+    return img;
   }
-  // Devuelve la imagen n: foto real si existe, si no, ilustración
-  const imagen = (n, w, h) => (hayFotos ? urlFoto(fotos[n % fotos.length]) : escenario(n + 1, w, h));
+  const portadaCat = (c) =>
+    c.portada || (c.tipo === "artistas" ? (c.artistas || []).map((a) => a.portada || (a.fotos || [])[0]).find(Boolean) : (c.fotos || [])[0]) || null;
+  const fotosCat = (c) => (c.tipo === "artistas" ? (c.artistas || []).flatMap((a) => (a.fotos || []).map((f) => ({ ref: f, titulo: a.nombre }))) : (c.fotos || []).map((f) => ({ ref: f, titulo: c.nombre })));
+  const contar = (c) => (c.tipo === "artistas" ? `${(c.artistas || []).length} artistas · ${fotosCat(c).length} archivos` : `${(c.fotos || []).length} archivos`);
+  const COLORES = ["var(--pink)", "var(--yellow)", "var(--green)", "var(--blue)", "#8b5cf6"];
+  const ICONOS = {
+    conciertos: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+    deportes: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6c3.5 3.5 3.5 9.3 0 12.8M18.4 5.6c-3.5 3.5-3.5 9.3 0 12.8"/>',
+    retratos: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>',
+    actividades: '<path d="M3 21h18"/><path d="M5 21V10l7-6 7 6v11"/><path d="M9 21v-6h6v6"/>',
+    _: '<rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/>',
+  };
+  const icono = (id) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONOS[id] || ICONOS._}</svg>`;
+
+  // Artistas de ejemplo cuando Conciertos está vacío
+  const artistasDemo = () =>
+    ["Artista uno", "Banda invitada", "Solista tica", "DJ residente", "Rock nacional", "Headliner"].map((n, i) => ({
+      id: "demo-" + i, nombre: n, lugar: "Venue · San José", fecha: "", demo: true, portada: null, fotos: [],
+      _seed: i * 5 + 3,
+    }));
 
   /* =========================================================
    * Pantalla de carga
    * ========================================================= */
   const loader = $("#loader");
-  const loaderCount = $("#loaderCount");
-  const loaderMsg = $("#loaderMsg");
-  const mensajes = ["Prueba de sonido…", "Encendiendo luces…", "Afinando guitarras…", "¡Showtime!"];
-  const MIN = reduce ? 200 : 2000;
+  const mensajes = ["Prueba de sonido…", "Encendiendo luces…", "Ajustando el lente…", "¡Showtime!"];
+  const MIN = reduce ? 200 : 1800;
   const t0 = performance.now();
-  let cargado = false;
+  let cargado = false, datosListos = false;
   window.addEventListener("load", () => (cargado = true));
   setTimeout(() => (cargado = true), 4000);
-  (function tickLoader(t) {
-    const p = clamp((t - t0) / MIN, 0, cargado ? 1 : 0.92);
-    loaderCount.textContent = Math.round(p * 100);
-    loaderMsg.textContent = mensajes[Math.min(mensajes.length - 1, Math.floor(p * mensajes.length))];
-    if (p < 1) return requestAnimationFrame(tickLoader);
-    setTimeout(listo, 250);
+  (function tick(t) {
+    const p = clamp((t - t0) / MIN, 0, cargado && datosListos ? 1 : 0.92);
+    $("#loaderCount").textContent = Math.round(p * 100);
+    $("#loaderMsg").textContent = mensajes[Math.min(mensajes.length - 1, Math.floor(p * mensajes.length))];
+    if (p < 1) return requestAnimationFrame(tick);
+    setTimeout(() => {
+      loader.classList.add("is-done");
+      document.body.classList.remove("is-loading");
+      document.body.classList.add("is-ready");
+      setTimeout(() => loader.remove(), 1400);
+    }, 250);
   })(t0);
-  function listo() {
-    loader.classList.add("is-done");
-    document.body.classList.remove("is-loading");
-    document.body.classList.add("is-ready");
-    setTimeout(() => loader.remove(), 1400);
-    iniciarTypewriter();
-  }
 
   /* =========================================================
    * Nav
    * ========================================================= */
-  const nav = $("#nav");
-  const toggle = $("#navToggle");
-  const links = $("#navLinks");
-  toggle.addEventListener("click", () => {
-    const open = links.classList.toggle("is-open");
-    toggle.setAttribute("aria-expanded", open);
-  });
-  links.querySelectorAll("a").forEach((a) =>
-    a.addEventListener("click", () => {
-      links.classList.remove("is-open");
-      toggle.setAttribute("aria-expanded", "false");
-    })
-  );
+  const nav = $("#nav"), toggle = $("#navToggle"), links = $("#navLinks");
+  toggle.addEventListener("click", () => toggle.setAttribute("aria-expanded", links.classList.toggle("is-open")));
+  $$("a", links).forEach((a) => a.addEventListener("click", () => { links.classList.remove("is-open"); toggle.setAttribute("aria-expanded", "false"); }));
 
   /* =========================================================
-   * Hero: tarjetas 3D que vuelan hacia la cámara
+   * Intro: el visor se abre al hacer scroll
    * ========================================================= */
-  const heroCards = $("#heroCards");
-  const space = $("#heroSpace");
-  const NUM = window.innerWidth < 700 ? 9 : 15;
-  const ZMIN = -2600, ZMAX = 700;
-  const tarjetas = [];
-  function posicion(c) {
-    const W = window.innerWidth, Hh = window.innerHeight;
-    let x, y, tries = 0;
-    do {
-      x = (Math.random() * 2 - 1) * W * 0.62;
-      y = (Math.random() * 2 - 1) * Hh * 0.5;
-      tries++;
-    } while (Math.abs(x) < W * 0.2 && Math.abs(y) < Hh * 0.28 && tries < 20);
-    c.x = x; c.y = y;
-    c.rz = (Math.random() - 0.5) * 18;
-    c.ry = -Math.sign(x) * (10 + Math.random() * 18);
+  const intro = $("#inicio"), introMedia = $("#introMedia"), hud = $("#hud");
+  function renderIntro() {
+    introMedia.innerHTML = "";
+    const c0 = data.categorias[0];
+    const ref = data.intro || (c0 && portadaCat(c0));
+    introMedia.appendChild(medio(ref, { fondo: 7, w: 1600, h: 1000, autoplay: true, lazy: false }));
   }
-  for (let i = 0; i < NUM; i++) {
-    const el = document.createElement("div");
-    el.className = "fcard";
-    const img = new Image();
-    img.src = imagen(i, 300, 400);
-    img.alt = "";
-    el.appendChild(img);
-    space.appendChild(el);
-    const c = { el, z: ZMIN + ((ZMAX - ZMIN) * i) / NUM, speed: 2.2 + Math.random() * 1.4 };
-    posicion(c);
-    tarjetas.push(c);
-  }
-  let mx = 0, my = 0, smx = 0, smy = 0, heroVisible = true;
-  window.addEventListener("pointermove", (e) => {
-    mx = e.clientX / window.innerWidth - 0.5;
-    my = e.clientY / window.innerHeight - 0.5;
-  }, { passive: true });
-  new IntersectionObserver(([e]) => (heroVisible = e.isIntersecting)).observe(heroCards);
-  function animarHero() {
-    if (heroVisible) {
-      smx += (mx - smx) * 0.05;
-      smy += (my - smy) * 0.05;
-      space.style.transform = `rotateY(${smx * 14}deg) rotateX(${-smy * 10}deg)`;
-      for (const c of tarjetas) {
-        if (!reduce) c.z += c.speed;
-        if (c.z > ZMAX) { c.z = ZMIN; posicion(c); }
-        const fadeIn = clamp((c.z - ZMIN) / 600, 0, 1);
-        const fadeOut = clamp((ZMAX - c.z) / 500, 0, 1);
-        // Atenuar las tarjetas que pasan detrás del texto central
-        const k = 900 / Math.max(120, 900 - c.z);
-        const px = Math.abs(c.x * k) / (window.innerWidth * 0.36);
-        const py = Math.abs(c.y * k) / (window.innerHeight * 0.36);
-        const centro = clamp(Math.max(px, py) * 1.6 - 0.6, 0.12, 1);
-        c.el.style.opacity = (Math.min(fadeIn, fadeOut) * 0.95 * centro).toFixed(3);
-        c.el.style.transform = `translate(-50%,-50%) translate3d(${c.x}px,${c.y}px,${c.z}px) rotateZ(${c.rz}deg) rotateY(${c.ry}deg)`;
-      }
-    }
-    requestAnimationFrame(animarHero);
-  }
-  requestAnimationFrame(animarHero);
+  const recEl = $("#recTime");
+  const recStart = Date.now();
+  setInterval(() => {
+    const s = Math.floor((Date.now() - recStart) / 1000);
+    recEl.textContent = [s / 3600, (s / 60) % 60, s % 60].map((n) => String(Math.floor(n)).padStart(2, "0")).join(":");
+  }, 1000);
 
-  /* Texto que se escribe solo */
-  const typed = $("#typed");
-  const frases = ["congelada en un frame.", "contada desde el foso.", "a todo volumen.", "convertida en recuerdo."];
-  function iniciarTypewriter() {
-    if (reduce) return;
-    let f = 0, i = frases[0].length, borrando = true;
-    const paso = () => {
-      const txt = frases[f];
-      typed.textContent = txt.slice(0, i);
-      let espera = borrando ? 35 : 70;
-      if (borrando) {
-        if (--i < 0) { borrando = false; f = (f + 1) % frases.length; i = 0; espera = 350; }
-      } else if (++i > frases[f].length) {
-        borrando = true; i = frases[f].length; espera = 2200;
+  /* =========================================================
+   * Marquee
+   * ========================================================= */
+  function renderMarquee() {
+    const items = data.categorias.map((c) => `<span>${esc(c.nombre)}</span><i>✦</i>`).join("") + "<span>Costa Rica</span><i>✦</i>";
+    $("#marquee").innerHTML = items + items + items;
+  }
+
+  /* =========================================================
+   * Paneles de categorías
+   * ========================================================= */
+  function renderPaneles() {
+    const cont = $("#panels");
+    cont.innerHTML = "";
+    data.categorias.forEach((c, i) => {
+      const b = document.createElement("button");
+      b.className = "panel";
+      b.style.setProperty("--c", COLORES[i % COLORES.length]);
+      b.dataset.cursor = "";
+      const ref = portadaCat(c);
+      const vacio = !ref && !(c.tipo === "artistas");
+      b.innerHTML = `<span class="panel__num">${String(i + 1).padStart(2, "0")} / ${String(data.categorias.length).padStart(2, "0")}</span>
+        <span class="panel__go">→</span>
+        <span class="panel__info"><span class="panel__name">${esc(c.nombre)}</span><span class="panel__meta">${esc(contar(c))}</span></span>`;
+      if (vacio) {
+        const e = document.createElement("span");
+        e.className = "panel__empty";
+        e.innerHTML = icono(c.id);
+        b.prepend(e);
+      } else {
+        const m = document.createElement("span");
+        m.className = "panel__media";
+        const el = medio(ref, { fondo: i * 4 + 2, w: 700, h: 1000 });
+        if (el.tagName === "VIDEO") {
+          b.addEventListener("mouseenter", () => el.play().catch(() => {}));
+          b.addEventListener("mouseleave", () => el.pause());
+        }
+        m.appendChild(el);
+        b.prepend(m);
       }
-      setTimeout(paso, espera);
+      b.addEventListener("click", (e) => { origen(e); location.hash = `#/c/${c.id}`; });
+      cont.appendChild(b);
+    });
+  }
+
+  /* =========================================================
+   * Manifiesto
+   * ========================================================= */
+  const manifesto = $("#manifesto"), mText = $("#manifestoText");
+  const destacar = ["momento", "imagen.", "show,", "gol,", "mirada:", "siempre."];
+  mText.innerHTML = mText.textContent.trim().split(/\s+/).map((w) => `<span class="w${destacar.includes(w) ? " hl" : ""}">${w}</span>`).join(" ");
+  const palabras = $$(".w", mText);
+
+  /* =========================================================
+   * Momentos: polaroids arrastrables
+   * ========================================================= */
+  let zTop = 10;
+  function renderMomentos() {
+    const mesa = $("#table");
+    mesa.innerHTML = "";
+    let todas = data.categorias.flatMap((c) => fotosCat(c).map((f) => ({ ...f, cat: c.nombre })));
+    if (data.categorias[0] && data.categorias[0].tipo === "artistas") {
+      (data.categorias[0].artistas || []).forEach((a) => a.portada && todas.push({ ref: a.portada, titulo: a.nombre }));
+    }
+    todas = todas.sort(() => Math.random() - 0.5).slice(0, window.innerWidth < 700 ? 8 : 14);
+    const demo = !todas.length;
+    if (demo) todas = Array.from({ length: window.innerWidth < 700 ? 7 : 12 }, (_, i) => ({ ref: null, titulo: "Tu foto aquí", seed: i + 30 }));
+    const lista = todas.map((t, i) => ({ url: H.url(t.ref) || H.escenario(t.seed ?? i, 900, 900), tipo: t.ref?.tipo || "img", titulo: t.titulo }));
+    todas.forEach((t, i) => {
+      const p = document.createElement("div");
+      p.className = "polaroid";
+      p.appendChild(medio(t.ref, { fondo: t.seed ?? i, w: 500, h: 500 }));
+      const cap = document.createElement("span");
+      cap.textContent = t.titulo || "";
+      p.appendChild(cap);
+      const W = mesa.clientWidth, Hh = mesa.clientHeight;
+      const pw = Math.min(210, Math.max(130, window.innerWidth * 0.15));
+      const cols = Math.ceil(Math.sqrt(todas.length * (W / Hh)));
+      const rows = Math.ceil(todas.length / cols);
+      const cx = (i % cols + 0.5) / cols, cy = (Math.floor(i / cols) + 0.5) / rows;
+      p.style.left = clamp(cx * W - pw / 2 + (Math.random() - 0.5) * 60, 0, W - pw) + "px";
+      p.style.top = clamp(cy * Hh - pw * 0.65 + (Math.random() - 0.5) * 50, 0, Hh - pw * 1.25) + "px";
+      p.style.rotate = (Math.random() - 0.5) * 26 + "deg";
+      p.style.zIndex = i;
+      arrastrable(p, mesa, () => abrirLb(lista, i));
+      mesa.appendChild(p);
+    });
+  }
+  function arrastrable(el, cont, onTap) {
+    let sx, sy, ox, oy, movido = false, activo = false;
+    el.addEventListener("pointerdown", (e) => {
+      activo = true; movido = false;
+      sx = e.clientX; sy = e.clientY;
+      ox = el.offsetLeft; oy = el.offsetTop;
+      el.setPointerCapture(e.pointerId);
+      el.style.zIndex = ++zTop;
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!activo) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!movido && Math.hypot(dx, dy) < 5) return;
+      movido = true;
+      el.classList.add("is-drag");
+      el.style.left = clamp(ox + dx, -40, cont.clientWidth - el.offsetWidth + 40) + "px";
+      el.style.top = clamp(oy + dy, -40, cont.clientHeight - el.offsetHeight + 40) + "px";
+    });
+    const fin = () => {
+      if (!activo) return;
+      activo = false;
+      el.classList.remove("is-drag");
+      if (!movido) onTap();
     };
-    setTimeout(paso, 2600);
-  }
-
-  /* Ecualizador */
-  const eq = $("#eq");
-  const barras = window.innerWidth < 700 ? 36 : 72;
-  for (let i = 0; i < barras; i++) {
-    const s = document.createElement("span");
-    s.style.setProperty("--d", (0.35 + Math.random() * 0.7).toFixed(2) + "s");
-    s.style.setProperty("--dl", (-Math.random()).toFixed(2) + "s");
-    s.style.setProperty("--h", (0.25 + Math.random() * 0.75).toFixed(2));
-    eq.appendChild(s);
+    el.addEventListener("pointerup", fin);
+    el.addEventListener("pointercancel", () => { activo = false; el.classList.remove("is-drag"); });
   }
 
   /* =========================================================
-   * Manifiesto: palabras que se encienden con el scroll
+   * Servicios colgados (física)
    * ========================================================= */
-  const manifesto = $("#manifesto");
-  const mText = $("#manifestoText");
-  const destacar = ["música", "imagen.", "explota", "para", "siempre."];
-  mText.innerHTML = mText.textContent.trim().split(/\s+/)
-    .map((w) => `<span class="w${destacar.includes(w) ? " hl" : ""}">${w}</span>`).join(" ");
-  const palabras = $$("#manifestoText .w");
-
-  /* =========================================================
-   * Rollo de película: scroll vertical -> movimiento horizontal
-   * ========================================================= */
-  const film = $("#destacados");
-  const track = $("#filmTrack");
-  const filmProgress = $("#filmProgress");
-  const destacados = hayFotos ? fotos.slice(0, 10) : Array.from({ length: 8 }, (_, i) => ({ demo: i }));
-  destacados.forEach((f, i) => {
-    const fr = document.createElement("figure");
-    fr.className = "frame";
-    fr.dataset.cursor = "";
-    const src = f.demo !== undefined ? escenario(i + 20, 720, 480) : urlFoto(f);
-    const titulo = f.demo !== undefined ? "Nombre del artista" : f.titulo || "";
-    const lugar = f.demo !== undefined ? "Venue · San José" : f.lugar || "";
-    fr.innerHTML = `<span class="frame__num">${String(i + 1).padStart(2, "0")}A</span><img loading="lazy" alt="" /><figcaption class="frame__cap"><strong></strong><span></span></figcaption>`;
-    fr.querySelector("img").src = src;
-    fr.querySelector("img").alt = [titulo, lugar].filter(Boolean).join(" — ");
-    fr.querySelector("strong").textContent = titulo;
-    fr.querySelector("span:last-child").textContent = lugar;
-    fr.addEventListener("click", () => abrirLb([{ src, titulo, lugar }], 0));
-    track.appendChild(fr);
-  });
-  ["HDZ 400", "HDZ 400", "HDZ 400"].forEach((t, i) => {
-    const l = document.createElement("span");
-    l.className = "film__label";
-    l.style.left = `${15 + i * 33}%`;
-    l.textContent = `${t}  ▸  ${i * 12 + 6}`;
-    $(".film__strip").appendChild(l);
-  });
-
-  /* Bucle de scroll (manifiesto + película + nav) */
-  let ultimoScroll = window.scrollY, velScroll = 0;
-  function onScroll() {
-    const y = window.scrollY, vh = window.innerHeight;
-    nav.classList.toggle("is-scrolled", y > 40);
-    velScroll = y - ultimoScroll;
-    ultimoScroll = y;
-
-    if (!reduce) {
-      // manifiesto
-      const mr = manifesto.getBoundingClientRect();
-      const mp = clamp(-mr.top / (mr.height - vh), 0, 1);
-      const enc = Math.floor(mp * 1.15 * palabras.length);
-      palabras.forEach((w, i) => w.classList.toggle("on", i < enc));
-      // película
-      const fr = film.getBoundingClientRect();
-      const fp = clamp(-fr.top / (fr.height - vh), 0, 1);
-      const max = track.scrollWidth - window.innerWidth + 40;
-      track.style.transform = `translateX(${-fp * Math.max(0, max)}px)`;
-      filmProgress.style.width = fp * 100 + "%";
-    }
+  const lineEl = $("#line"), lineInner = $("#lineInner"), linePath = $("#linePath");
+  const colgadas = $$(".hang").map((el) => ({ el, a: 0, v: 0, fase: Math.random() * 6, vel: 0.6 + Math.random() * 0.5 }));
+  function renderServicios() {
+    colgadas.forEach(({ el }, i) => {
+      const ph = $(".hang__photo", el);
+      const cat = data.categorias.find((c) => c.id === el.dataset.cat);
+      ph.innerHTML = "";
+      ph.appendChild(medio(cat && portadaCat(cat), { fondo: i * 4 + 3, w: 600, h: 450 }));
+    });
   }
-  window.addEventListener("scroll", () => requestAnimationFrame(onScroll), { passive: true });
-  window.addEventListener("resize", onScroll);
-  onScroll();
-
-  /* =========================================================
-   * Galería + filtros
-   * ========================================================= */
-  const gallery = $("#gallery");
-  const empty = $("#galleryEmpty");
-  const ratios = [[600, 800], [800, 600], [600, 900], [700, 700], [640, 800], [900, 600]];
-  const cats = ["conciertos", "festivales", "backstage", "eventos"];
-  const items = hayFotos
-    ? fotos.map((f) => ({ src: urlFoto(f), titulo: f.titulo || "", lugar: f.lugar || "", categoria: f.categoria }))
-    : Array.from({ length: 12 }, (_, i) => {
-        const [w, h] = ratios[i % ratios.length];
-        return { src: escenario(i + 40, w, h), titulo: "Tu foto aquí", lugar: "assets/conciertos/", categoria: cats[i % 4], demo: true };
-      });
-
-  const io = new IntersectionObserver(
-    (entries) => entries.forEach((e) => {
-      if (e.isIntersecting) { e.target.classList.add("is-visible"); io.unobserve(e.target); }
-    }),
-    { rootMargin: "0px 0px -8% 0px" }
-  );
-
-  items.forEach((f, i) => {
-    const el = document.createElement("figure");
-    el.className = "gallery__item";
-    el.dataset.cat = (f.categoria || "conciertos").toLowerCase();
-    el.dataset.index = i;
-    el.dataset.cursor = "";
-    el.style.transitionDelay = (i % 3) * 0.08 + "s";
-    const img = document.createElement("img");
-    img.loading = "lazy";
-    img.decoding = "async";
-    img.src = f.src;
-    img.alt = [f.titulo, f.lugar].filter(Boolean).join(" — ") || "Fotografía de concierto";
-    el.appendChild(img);
-    if (f.demo) {
-      const b = document.createElement("span");
-      b.className = "gallery__badge";
-      b.textContent = "Ejemplo";
-      el.appendChild(b);
-    }
-    if (f.titulo || f.lugar) {
-      const meta = document.createElement("figcaption");
-      meta.className = "gallery__meta";
-      meta.innerHTML = "<strong></strong><span></span>";
-      meta.querySelector("strong").textContent = f.titulo;
-      meta.querySelector("span").textContent = f.lugar;
-      el.appendChild(meta);
-    }
-    el.addEventListener("click", () => abrirLb(items, i, visibles));
-    gallery.appendChild(el);
-    io.observe(el);
-  });
-
-  let visibles = items.map((_, i) => i);
-  $$(".filter").forEach((btn) =>
-    btn.addEventListener("click", () => {
-      $$(".filter").forEach((b) => b.classList.remove("is-active"));
-      btn.classList.add("is-active");
-      const cat = btn.dataset.filter;
-      visibles = [];
-      gallery.querySelectorAll(".gallery__item").forEach((el) => {
-        const show = cat === "todas" || el.dataset.cat === cat;
-        el.style.display = show ? "" : "none";
-        if (show) visibles.push(+el.dataset.index);
-      });
-      empty.hidden = visibles.length > 0;
-    })
-  );
-
-  /* =========================================================
-   * Lightbox con flash de cámara
-   * ========================================================= */
-  const lb = $("#lightbox");
-  const lbImg = $("#lbImg");
-  const lbCap = $("#lbCaption");
-  const flash = $("#flash");
-  let lista = [], orden = [], actual = 0;
-
-  function disparoFlash() {
-    if (reduce) return;
-    flash.classList.remove("is-on");
-    void flash.offsetWidth;
-    flash.classList.add("is-on");
-  }
-  function mostrar(i) {
-    const f = lista[i];
-    actual = i;
-    lbImg.src = f.src;
-    lbImg.alt = f.titulo || "";
-    lbCap.textContent = [f.titulo, f.lugar].filter(Boolean).join(" · ");
-  }
-  function abrirLb(l, i, ord) {
-    lista = l;
-    orden = ord ? ord.slice() : l.map((_, k) => k);
-    disparoFlash();
-    mostrar(i);
-    lb.classList.add("is-open");
-    lb.setAttribute("aria-hidden", "false");
-    document.body.style.overflow = "hidden";
-    $("#lbPrev").hidden = $("#lbNext").hidden = orden.length < 2;
-  }
-  function cerrarLb() {
-    lb.classList.remove("is-open");
-    lb.setAttribute("aria-hidden", "true");
-    document.body.style.overflow = "";
-  }
-  function paso(d) {
-    if (orden.length < 2) return;
-    const pos = orden.indexOf(actual);
-    mostrar(orden[(pos + d + orden.length) % orden.length]);
-  }
-  $("#lbClose").addEventListener("click", cerrarLb);
-  $("#lbPrev").addEventListener("click", (e) => { e.stopPropagation(); paso(-1); });
-  $("#lbNext").addEventListener("click", (e) => { e.stopPropagation(); paso(1); });
-  lb.addEventListener("click", (e) => { if (e.target === lb) cerrarLb(); });
-  document.addEventListener("keydown", (e) => {
-    if (!lb.classList.contains("is-open")) return;
-    if (e.key === "Escape") cerrarLb();
-    if (e.key === "ArrowLeft") paso(-1);
-    if (e.key === "ArrowRight") paso(1);
-  });
-  let touchX = null;
-  lb.addEventListener("touchstart", (e) => (touchX = e.touches[0].clientX), { passive: true });
-  lb.addEventListener("touchend", (e) => {
-    if (touchX === null) return;
-    const dx = e.changedTouches[0].clientX - touchX;
-    if (Math.abs(dx) > 50) paso(dx < 0 ? 1 : -1);
-    touchX = null;
-  });
-
-  /* =========================================================
-   * Servicios: fotos colgando de un hilo (se mecen)
-   * ========================================================= */
-  const lineEl = $("#line");
-  const lineInner = $("#lineInner");
-  const linePath = $("#linePath");
-  const colgadas = $$(".hang").map((el, i) => {
-    const ph = el.querySelector(".hang__photo");
-    const img = new Image();
-    img.alt = "";
-    img.src = hayFotos ? urlFoto(fotos[(i * 3 + 1) % fotos.length]) : escenario(+ph.dataset.seed, 600, 450);
-    ph.appendChild(img);
-    return { el, a: 0, v: 0, fase: Math.random() * 6, vel: 0.6 + Math.random() * 0.5 };
-  });
   function dibujarHilo() {
     const W = lineInner.scrollWidth;
     const pts = colgadas.map(({ el }) => ({ x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop - 12 }));
@@ -430,115 +234,381 @@
       const a = pts[i - 1], b = pts[i];
       d += ` Q${(a.x + b.x) / 2},${Math.max(a.y, b.y) + 45} ${b.x},${b.y}`;
     }
-    const last = pts[pts.length - 1];
-    d += ` Q${(last.x + W) / 2},${last.y + 10} ${W},${last.y - 30}`;
+    const l = pts[pts.length - 1];
+    d += ` Q${(l.x + W) / 2},${l.y + 10} ${W},${l.y - 30}`;
     linePath.setAttribute("d", d);
   }
   window.addEventListener("resize", dibujarHilo);
   window.addEventListener("load", dibujarHilo);
-  dibujarHilo();
   colgadas.forEach((c) => {
     let lastX = null;
-    c.el.addEventListener("pointermove", (e) => {
-      if (lastX !== null) c.v += clamp(e.clientX - lastX, -30, 30) * 0.08;
-      lastX = e.clientX;
-    });
+    c.el.addEventListener("pointermove", (e) => { if (lastX !== null) c.v += clamp(e.clientX - lastX, -30, 30) * 0.08; lastX = e.clientX; });
     c.el.addEventListener("pointerleave", () => (lastX = null));
     c.el.addEventListener("click", () => (c.v += (Math.random() < 0.5 ? -1 : 1) * 3));
   });
-  let lineaVisible = false, scrollLateral = lineEl.scrollLeft;
+  let lineaVisible = false, scrollLat = 0, velScroll = 0;
   new IntersectionObserver(([e]) => (lineaVisible = e.isIntersecting)).observe(lineEl);
-  function animarHilo(t) {
+  (function animarHilo(t) {
     if (lineaVisible && !reduce) {
-      const lat = lineEl.scrollLeft - scrollLateral;
-      scrollLateral = lineEl.scrollLeft;
+      const lat = lineEl.scrollLeft - scrollLat;
+      scrollLat = lineEl.scrollLeft;
       for (const c of colgadas) {
         c.v += clamp(velScroll, -60, 60) * 0.012 + lat * 0.03;
         c.v += -c.a * 0.025;
         c.v *= 0.94;
         c.a = clamp(c.a + c.v, -28, 28);
-        const idle = Math.sin(t * 0.001 * c.vel + c.fase) * 1.6;
-        c.el.style.transform = `rotate(${(c.a + idle).toFixed(2)}deg)`;
+        c.el.style.transform = `rotate(${(c.a + Math.sin(t * 0.001 * c.vel + c.fase) * 1.6).toFixed(2)}deg)`;
       }
       velScroll *= 0.85;
     }
     requestAnimationFrame(animarHilo);
-  }
-  requestAnimationFrame(animarHilo);
+  })(0);
 
   /* =========================================================
-   * Contacto: collage de fondo que se mueve
+   * Collage del contacto
    * ========================================================= */
-  const collageTrack = $("#collageTrack");
-  const nCollage = 24;
-  for (let k = 0; k < 2; k++) {
-    for (let i = 0; i < nCollage; i++) {
-      const img = new Image();
-      img.loading = "lazy";
-      img.alt = "";
-      img.src = imagen(i + 60, 300, 400);
-      collageTrack.appendChild(img);
+  function renderCollage() {
+    const track = $("#collageTrack");
+    track.innerHTML = "";
+    let refs = data.categorias.flatMap((c) => fotosCat(c).map((f) => f.ref)).filter((r) => r.tipo !== "video");
+    const n = 24;
+    for (let k = 0; k < 2; k++)
+      for (let i = 0; i < n; i++) {
+        const img = new Image();
+        img.loading = "lazy"; img.alt = "";
+        img.src = refs.length ? H.url(refs[i % refs.length]) : H.escenario(i + 60, 300, 400);
+        track.appendChild(img);
+      }
+  }
+
+  /* Tipos en el formulario */
+  function renderTipos() {
+    $("#tipoSelect").innerHTML = data.categorias.map((c) => `<option>${esc(c.nombre)}</option>`).join("") + "<option>Otro</option>";
+  }
+
+  /* =========================================================
+   * Scroll: intro + manifiesto + nav
+   * ========================================================= */
+  let ultimo = window.scrollY;
+  function onScroll() {
+    const y = window.scrollY, vh = window.innerHeight;
+    nav.classList.toggle("is-scrolled", y > 40);
+    velScroll = y - ultimo;
+    ultimo = y;
+    if (reduce) return;
+    // intro
+    const ir = intro.getBoundingClientRect();
+    const p = clamp(-ir.top / (ir.height - vh), 0, 1);
+    const e = 1 - Math.pow(1 - clamp(p / 0.75, 0, 1), 3);
+    const r0 = Math.min(window.innerWidth, vh) * (window.innerWidth < 700 ? 0.34 : 0.2);
+    const r1 = Math.hypot(window.innerWidth, vh) / 2 + 10;
+    const r = r0 + (r1 - r0) * e;
+    introMedia.style.setProperty("--r", r + "px");
+    introMedia.style.setProperty("--zoom", (1.25 - 0.25 * e).toFixed(3));
+    hud.style.setProperty("--r", r + "px");
+    hud.style.opacity = 1 - clamp(p / 0.35, 0, 1);
+    const wt = $("#wordTop"), wb = $("#wordBottom");
+    wt.style.transform = `translate(${-e * 70}vw, ${-e * 45}vh)`;
+    wb.style.transform = `translate(${e * 70}vw, ${e * 45}vh)`;
+    wt.style.opacity = wb.style.opacity = document.body.classList.contains("is-ready") ? 1 - e : "";
+    $("#introHint").style.opacity = 1 - clamp(p / 0.15, 0, 1);
+    const tp = clamp((p - 0.7) / 0.25, 0, 1);
+    const tag = $("#introTagline");
+    tag.style.opacity = tp;
+    tag.style.transform = `translateY(${(1 - tp) * 30}px)`;
+    $("#introShade").style.opacity = tp;
+    // manifiesto
+    const mr = manifesto.getBoundingClientRect();
+    const mp = clamp(-mr.top / (mr.height - vh), 0, 1);
+    const enc = Math.floor(mp * 1.15 * palabras.length);
+    palabras.forEach((w, i) => w.classList.toggle("on", i < enc));
+  }
+  window.addEventListener("scroll", () => requestAnimationFrame(onScroll), { passive: true });
+  window.addEventListener("resize", onScroll);
+
+  /* =========================================================
+   * Vistas internas: categoría y artista (#/c/<cat>/<artista>)
+   * ========================================================= */
+  const view = $("#view"), viewBody = $("#viewBody"), viewBack = $("#viewBack");
+  let scrollAntes = 0;
+  function origen(e) {
+    view.style.setProperty("--ox", e.clientX + "px");
+    view.style.setProperty("--oy", e.clientY + "px");
+  }
+  function abrirVista() {
+    if (!view.classList.contains("is-open")) {
+      scrollAntes = window.scrollY;
+      view.classList.add("is-open");
+      view.setAttribute("aria-hidden", "false");
+      document.body.style.overflow = "hidden";
+    }
+  }
+  function cerrarVista() {
+    view.classList.remove("is-open");
+    view.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+    $$("video", viewBody).forEach((v) => v.pause());
+  }
+  function router() {
+    if (!data) return;
+    const m = location.hash.match(/^#\/c\/([^/]+)(?:\/([^/]+))?/);
+    if (!m) { if (view.classList.contains("is-open")) cerrarVista(); return; }
+    const cat = data.categorias.find((c) => c.id === decodeURIComponent(m[1]));
+    if (!cat) { location.hash = "#portafolio"; return; }
+    if (m[2]) {
+      const lista = cat.artistas && cat.artistas.length ? cat.artistas : artistasDemo();
+      const art = lista.find((a) => a.id === decodeURIComponent(m[2]));
+      if (!art) { location.hash = `#/c/${cat.id}`; return; }
+      vistaArtista(cat, art);
+      viewBack.querySelector("span").textContent = cat.nombre;
+      viewBack.onclick = () => (location.hash = `#/c/${cat.id}`);
+    } else {
+      cat.tipo === "artistas" ? vistaArtistas(cat) : vistaGeneral(cat);
+      viewBack.querySelector("span").textContent = "Portafolio";
+      viewBack.onclick = () => (location.hash = "#portafolio");
+    }
+    abrirVista();
+    view.scrollTop = 0;
+  }
+  $("#viewClose").addEventListener("click", () => (location.hash = "#portafolio"));
+  window.addEventListener("hashchange", () => {
+    router();
+    if (location.hash === "#portafolio" && !view.classList.contains("is-open")) {
+      requestAnimationFrame(() => $("#portafolio").scrollIntoView({ behavior: "instant" }));
+    }
+  });
+
+  // Índice de artistas (Conciertos)
+  function vistaArtistas(cat) {
+    const reales = cat.artistas || [];
+    const lista = reales.length ? reales : artistasDemo();
+    viewBody.innerHTML = `
+      <div class="artists">
+        <div class="artists__stage" id="stage"></div>
+        <div class="artists__side">
+          <p class="artists__label">${esc(cat.nombre)} — ${lista.length} artistas${reales.length ? "" : " (ejemplo)"}</p>
+          <ul class="artists__list" id="artList"></ul>
+          <p class="artists__cta">${fine ? "Pasá el mouse por un nombre · clic para ver la galería" : "Tocá un nombre para ver la galería"}</p>
+        </div>
+        <div class="artists__big" id="artBig"></div>
+      </div>`;
+    const stage = $("#stage", viewBody), ul = $("#artList", viewBody), big = $("#artBig", viewBody);
+    const medios = lista.map((a, i) => {
+      const el = medio(a.portada || (a.fotos || [])[0], { fondo: a._seed ?? i * 5 + 3, w: 800, h: 1000, lazy: false });
+      stage.appendChild(el);
+      return el;
+    });
+    const activar = (i) => {
+      medios.forEach((m, k) => {
+        m.classList.toggle("is-on", k === i);
+        if (m.tagName === "VIDEO") k === i ? m.play().catch(() => {}) : m.pause();
+      });
+      $$("button", ul).forEach((b, k) => b.classList.toggle("is-on", k === i));
+      big.textContent = lista[i].nombre;
+    };
+    lista.forEach((a, i) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.innerHTML = `${esc(a.nombre)}<small>${esc([a.lugar, a.fecha].filter(Boolean).join(" · ") || `${(a.fotos || []).length} fotos`)}</small>`;
+      b.addEventListener("mouseenter", () => activar(i));
+      b.addEventListener("focus", () => activar(i));
+      b.addEventListener("click", () => (location.hash = `#/c/${cat.id}/${a.id}`));
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    stage.addEventListener("click", () => {
+      const i = medios.findIndex((m) => m.classList.contains("is-on"));
+      if (i >= 0) location.hash = `#/c/${cat.id}/${lista[i].id}`;
+    });
+    stage.dataset.cursor = "";
+    activar(0);
+  }
+
+  // Detalle de un artista
+  function vistaArtista(cat, a) {
+    const fotos = a.fotos || [];
+    viewBody.innerHTML = `
+      <div class="artist__hero" id="artHero">
+        <div class="artist__info">
+          <h2 class="view__title">${esc(a.nombre)}</h2>
+          <p class="artist__meta">${esc([a.lugar, a.fecha, `${fotos.length} archivos`].filter(Boolean).join(" · "))}</p>
+        </div>
+      </div>
+      <div class="grid" id="grid"></div>`;
+    const hero = $("#artHero", viewBody);
+    hero.prepend(medio(a.portada || fotos[0], { fondo: a._seed ?? 3, w: 1600, h: 900, autoplay: true, lazy: false }));
+    if (a.demo) {
+      rejilla(Array.from({ length: 9 }, (_, i) => ({ ref: null, titulo: a.nombre, seed: (a._seed || 0) + i * 3, demo: true })));
+    } else if (!fotos.length) {
+      $("#grid", viewBody).outerHTML = `<div class="view__empty"><strong>Galería en camino</strong>Pronto habrá fotos de ${esc(a.nombre)}.</div>`;
+    } else {
+      rejilla(fotos.map((f) => ({ ref: f, titulo: a.nombre })));
     }
   }
 
+  // Categoría general (Deportes, Retratos, …)
+  function vistaGeneral(cat) {
+    const fotos = cat.fotos || [];
+    viewBody.innerHTML = `
+      <div class="view__head">
+        <h2 class="view__title">${esc(cat.nombre)}</h2>
+        ${cat.descripcion ? `<p class="view__desc">${esc(cat.descripcion)}</p>` : ""}
+        <p class="view__count">${fotos.length} archivos</p>
+      </div>
+      ${fotos.length ? '<div class="grid" id="grid"></div>' : `<div class="view__empty"><strong>Galería en camino</strong>Pronto habrá fotos de ${esc(cat.nombre.toLowerCase())}.</div>`}`;
+    if (fotos.length) rejilla(fotos.map((f) => ({ ref: f, titulo: cat.nombre })));
+  }
+
+  const gio = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("is-visible"); gio.unobserve(e.target); } }), { root: view, rootMargin: "0px 0px -5% 0px" });
+  const ratios = [[600, 800], [800, 600], [600, 900], [700, 700], [640, 800], [900, 600]];
+  function rejilla(items) {
+    const grid = $("#grid", viewBody);
+    const lista = items.map((it, i) => {
+      const [w, h] = ratios[i % ratios.length];
+      return { url: H.url(it.ref) || H.escenario(it.seed ?? i, w, h), tipo: it.ref?.tipo || "img", titulo: it.titulo };
+    });
+    items.forEach((it, i) => {
+      const fig = document.createElement("figure");
+      fig.className = "grid__item";
+      fig.dataset.cursor = "";
+      fig.style.transitionDelay = (i % 3) * 0.07 + "s";
+      const [w, h] = ratios[i % ratios.length];
+      const el = medio(it.ref, { fondo: it.seed ?? i, w, h });
+      fig.appendChild(el);
+      if (el.tagName === "VIDEO") {
+        fig.insertAdjacentHTML("beforeend", '<span class="grid__play">▶ VIDEO</span>');
+        fig.addEventListener("mouseenter", () => el.play().catch(() => {}));
+        fig.addEventListener("mouseleave", () => el.pause());
+      }
+      if (it.demo) fig.insertAdjacentHTML("beforeend", '<span class="badge-demo">Ejemplo</span>');
+      fig.addEventListener("click", () => abrirLb(lista, i));
+      grid.appendChild(fig);
+      gio.observe(fig);
+    });
+  }
+
   /* =========================================================
-   * Cursor visor sobre fotos
+   * Lightbox con flash
+   * ========================================================= */
+  const lb = $("#lightbox"), lbMedia = $("#lbMedia"), lbCap = $("#lbCaption"), flash = $("#flash");
+  let lbLista = [], lbI = 0;
+  function mostrar(i) {
+    lbI = i;
+    const it = lbLista[i];
+    lbMedia.innerHTML = "";
+    if (it.tipo === "video") {
+      const v = document.createElement("video");
+      v.src = it.url; v.controls = true; v.autoplay = true; v.playsInline = true;
+      lbMedia.appendChild(v);
+    } else {
+      const img = new Image();
+      img.src = it.url; img.alt = it.titulo || "";
+      lbMedia.appendChild(img);
+    }
+    lbCap.textContent = `${it.titulo || ""}  ·  ${i + 1} / ${lbLista.length}`;
+  }
+  function abrirLb(lista, i) {
+    lbLista = lista;
+    if (!reduce) { flash.classList.remove("is-on"); void flash.offsetWidth; flash.classList.add("is-on"); }
+    mostrar(i);
+    lb.classList.add("is-open");
+    lb.setAttribute("aria-hidden", "false");
+    $("#lbPrev").hidden = $("#lbNext").hidden = lista.length < 2;
+  }
+  function cerrarLb() {
+    lb.classList.remove("is-open");
+    lb.setAttribute("aria-hidden", "true");
+    lbMedia.innerHTML = "";
+  }
+  const paso = (d) => lbLista.length > 1 && mostrar((lbI + d + lbLista.length) % lbLista.length);
+  $("#lbClose").addEventListener("click", cerrarLb);
+  $("#lbPrev").addEventListener("click", (e) => { e.stopPropagation(); paso(-1); });
+  $("#lbNext").addEventListener("click", (e) => { e.stopPropagation(); paso(1); });
+  lb.addEventListener("click", (e) => { if (e.target === lb) cerrarLb(); });
+  document.addEventListener("keydown", (e) => {
+    if (lb.classList.contains("is-open")) {
+      if (e.key === "Escape") cerrarLb();
+      if (e.key === "ArrowLeft") paso(-1);
+      if (e.key === "ArrowRight") paso(1);
+    } else if (e.key === "Escape" && view.classList.contains("is-open")) {
+      viewBack.click();
+    }
+  });
+  let tx = null;
+  lb.addEventListener("touchstart", (e) => (tx = e.touches[0].clientX), { passive: true });
+  lb.addEventListener("touchend", (e) => {
+    if (tx === null) return;
+    const dx = e.changedTouches[0].clientX - tx;
+    if (Math.abs(dx) > 50) paso(dx < 0 ? 1 : -1);
+    tx = null;
+  });
+
+  /* =========================================================
+   * Cursor visor
    * ========================================================= */
   const cursor = $("#cursor");
-  if (window.matchMedia("(pointer: fine)").matches) {
-    let cx = -200, cy = -200, tx = -200, ty = -200;
+  if (fine) {
+    let cx = -200, cy = -200, tx2 = -200, ty2 = -200;
     window.addEventListener("pointermove", (e) => {
-      tx = e.clientX; ty = e.clientY;
-      cursor.classList.toggle("is-on", !!e.target.closest("[data-cursor]"));
+      tx2 = e.clientX; ty2 = e.clientY;
+      cursor.classList.toggle("is-on", !!e.target.closest("[data-cursor]") && !lb.classList.contains("is-open"));
     }, { passive: true });
     (function mover() {
-      cx += (tx - cx) * 0.2;
-      cy += (ty - cy) * 0.2;
+      cx += (tx2 - cx) * 0.2; cy += (ty2 - cy) * 0.2;
       cursor.style.transform = `translate3d(${cx}px,${cy}px,0)`;
       requestAnimationFrame(mover);
     })();
   }
 
   /* =========================================================
-   * Entradas al hacer scroll + contadores
+   * Entradas + contadores + formulario
    * ========================================================= */
-  $$(".section__head, .about__media, .about__text, .contact__box, .contact__pill, .film__head").forEach((el) => {
-    el.classList.add("reveal");
-    io.observe(el);
-  });
-  const countIo = new IntersectionObserver((entries) =>
-    entries.forEach((e) => {
-      if (!e.isIntersecting) return;
-      const el = e.target;
-      const end = +el.dataset.count;
-      const s = performance.now();
-      const tick = (t) => {
-        const p = Math.min((t - s) / 1400, 1);
-        el.textContent = Math.round(end * (1 - Math.pow(1 - p, 3)));
-        if (p < 1) requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-      countIo.unobserve(el);
-    })
-  );
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("is-visible"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
+  $$(".section__head, .about__media, .about__text, .contact__box, .contact__pill, .panels, .table").forEach((el) => { el.classList.add("reveal"); io.observe(el); });
+  const countIo = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    const el = e.target, end = +el.dataset.count, s = performance.now();
+    const tick = (t) => { const p = Math.min((t - s) / 1400, 1); el.textContent = Math.round(end * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    countIo.unobserve(el);
+  }));
   $$("[data-count]").forEach((el) => countIo.observe(el));
 
-  /* =========================================================
-   * Formulario -> WhatsApp
-   * ========================================================= */
   const WHATSAPP = "50600000000"; // TODO: tu número con código de país (506)
   $("#contactForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const d = new FormData(e.target);
-    const msg =
-      `¡Hola HDZVisuals! 👋\n\n` +
-      `*Nombre:* ${d.get("nombre")}\n` +
-      `*Tipo:* ${d.get("tipo")}\n` +
-      (d.get("fecha") ? `*Fecha:* ${d.get("fecha")}\n` : "") +
-      (d.get("lugar") ? `*Lugar:* ${d.get("lugar")}\n` : "") +
+    const msg = `¡Hola HDZVisuals! 👋\n\n*Nombre:* ${d.get("nombre")}\n*Tipo:* ${d.get("tipo")}\n` +
+      (d.get("fecha") ? `*Fecha:* ${d.get("fecha")}\n` : "") + (d.get("lugar") ? `*Lugar:* ${d.get("lugar")}\n` : "") +
       (d.get("mensaje") ? `\n${d.get("mensaje")}` : "");
     window.open(`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
   });
-
   $("#year").textContent = new Date().getFullYear();
+
+  /* =========================================================
+   * Render general (también lo llama el panel de administración)
+   * ========================================================= */
+  H.render = (nuevo) => {
+    if (nuevo) data = nuevo;
+    renderIntro();
+    renderMarquee();
+    renderPaneles();
+    renderMomentos();
+    renderServicios();
+    renderCollage();
+    renderTipos();
+    dibujarHilo();
+    onScroll();
+    if (view.classList.contains("is-open")) router();
+  };
+
+  (async () => {
+    data = await H.cargar();
+    await H.resolver(data);
+    H.data = data;
+    H.render();
+    datosListos = true;
+    router();
+    document.dispatchEvent(new CustomEvent("hdz:listo"));
+  })();
 })();

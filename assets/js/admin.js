@@ -1,0 +1,496 @@
+/*
+ * HDZVisuals — Panel de administración
+ * Abrilo con el enlace "Administrar" del pie de página o con #admin en la dirección.
+ * ---------------------------------------------------------------
+ * PIN para entrar. Cambialo aquí. (Es solo para ocultar el panel a los
+ * visitantes: los cambios se guardan en el navegador de quien los hace.)
+ */
+const ADMIN_PIN = "hdz2026";
+
+(() => {
+  const H = window.HDZ;
+  const root = document.getElementById("admin");
+  const $ = (s, el = root) => el.querySelector(s);
+  const $$ = (s, el = root) => Array.from(el.querySelectorAll(s));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const COLORES = ["#f04a72", "#fdd06a", "#0ad69c", "#128db8", "#8b5cf6"];
+  const UPLOAD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>';
+
+  let data = null;
+  let sel = { tipo: "intro" }; // {tipo:'intro'} | {tipo:'cat', id} | {tipo:'artista', cat, id}
+
+  /* ---------- Toast ---------- */
+  const toast = document.createElement("div");
+  toast.className = "toast";
+  document.body.appendChild(toast);
+  let tt;
+  const avisar = (msg) => { toast.textContent = msg; toast.classList.add("is-on"); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove("is-on"), 2600); };
+
+  /* ---------- Abrir / cerrar ---------- */
+  function abrir() {
+    data = H.data;
+    if (!data) return document.addEventListener("hdz:listo", abrir, { once: true });
+    root.classList.add("is-open");
+    root.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+    sessionStorage.getItem("hdz-admin") === "ok" ? pintar() : login();
+  }
+  function cerrar() {
+    root.classList.remove("is-open");
+    root.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+    if (location.hash === "#admin") history.replaceState(null, "", location.pathname + location.search);
+  }
+  function revisarHash() { if (location.hash === "#admin") abrir(); }
+  window.addEventListener("hashchange", revisarHash);
+  document.addEventListener("hdz:listo", revisarHash);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && root.classList.contains("is-open")) cerrar();
+  });
+
+  function login() {
+    root.innerHTML = `
+      <div class="adm alogin">
+        <img src="assets/img/logo-icono.png" alt="" />
+        <h2>Administrar portafolio</h2>
+        <p>Ingresá tu PIN para agregar fotos, artistas y categorías.</p>
+        <form id="loginForm">
+          <input type="password" id="pin" placeholder="PIN" autocomplete="current-password" autofocus />
+          <p class="err" id="err"></p>
+          <button class="abtn abtn--pink" type="submit">Entrar</button>
+          <button class="abtn" type="button" id="cancel">Cancelar</button>
+        </form>
+      </div>`;
+    $("#loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if ($("#pin").value === ADMIN_PIN) { sessionStorage.setItem("hdz-admin", "ok"); pintar(); }
+      else $("#err").textContent = "PIN incorrecto";
+    });
+    $("#cancel").addEventListener("click", cerrar);
+    setTimeout(() => $("#pin") && $("#pin").focus(), 50);
+  }
+
+  /* ---------- Guardar ---------- */
+  async function guardar(msg) {
+    try {
+      await H.guardar(data);
+      H.data = data;
+      H.render(data);
+      if (msg) avisar(msg);
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo guardar. Puede que el navegador no tenga espacio disponible.\n\n" + e.message);
+    }
+    pintar();
+  }
+
+  /* ---------- Helpers ---------- */
+  const cat = (id) => data.categorias.find((c) => c.id === id);
+  const enUso = (id) => H.todasLasRefs(data).some((r) => r.id === id);
+  async function soltarRef(ref) {
+    if (ref && !enUso(ref.id)) await H.borrarArchivo(ref);
+  }
+  function miniatura(ref) {
+    const url = H.url(ref);
+    if (!url) return '<span>Sin portada</span>';
+    return ref.tipo === "video" ? `<video src="${url}" muted loop playsinline preload="metadata"></video>` : `<img src="${url}" alt="" loading="lazy" />`;
+  }
+  function idUnico(base, lista) {
+    let id = H.slug(base), n = 2;
+    while (lista.some((x) => x.id === id)) id = `${H.slug(base)}-${n++}`;
+    return id;
+  }
+  // Procesa archivos con progreso
+  async function subir(files, prog) {
+    const out = [];
+    const lista = Array.from(files).filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
+    if (!lista.length) { avisar("Elegí fotos o videos"); return out; }
+    for (let i = 0; i < lista.length; i++) {
+      if (prog) prog.textContent = `Procesando ${i + 1} de ${lista.length}…`;
+      if (lista[i].type.startsWith("video/") && lista[i].size > 150e6) {
+        alert(`"${lista[i].name}" pesa más de 150 MB. Comprimilo antes de subirlo para que la página cargue bien.`);
+        continue;
+      }
+      try { out.push(await H.agregarArchivo(lista[i])); } catch (e) { console.error(e); alert(`No se pudo agregar "${lista[i].name}": ${e.message}`); }
+    }
+    if (prog) prog.textContent = "";
+    return out;
+  }
+  function zonaDrop(el, onFiles) {
+    const input = el.querySelector("input");
+    input.addEventListener("change", () => { onFiles(input.files); input.value = ""; });
+    el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("is-over"); });
+    el.addEventListener("dragleave", () => el.classList.remove("is-over"));
+    el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("is-over"); onFiles(e.dataTransfer.files); });
+  }
+  const drop = (txt, multiple = true, accept = "image/*,video/*", sm = false) => `
+    <div class="drop${sm ? " drop--sm" : ""}">${sm ? "" : UPLOAD_ICON}
+      <strong>${txt}</strong><span>${sm ? "" : "Arrastralas aquí o hacé clic para elegir · JPG, PNG, MP4, MOV"}</span>
+      <input type="file" accept="${accept}" ${multiple ? "multiple" : ""} />
+    </div><div class="progress"></div>`;
+
+  // Rejilla de miniaturas con estrella (portada) y borrar
+  function thumbs(cont, refs, portada, { onCover, onDelete }) {
+    cont.innerHTML = refs.map((r, i) => `
+      <div class="thumb">
+        ${miniatura(r)}
+        ${r.tipo === "video" ? '<span class="thumb__tag">VIDEO</span>' : ""}
+        ${portada && portada.id === r.id ? '<span class="thumb__tag thumb__tag--cover">PORTADA</span>' : ""}
+        <div class="thumb__tools">
+          <button data-cover="${i}" title="Usar como portada" class="${portada && portada.id === r.id ? "is-on" : ""}">★</button>
+          <button data-del="${i}" title="Quitar">✕</button>
+        </div>
+      </div>`).join("");
+    $$("[data-cover]", cont).forEach((b) => b.addEventListener("click", () => onCover(refs[+b.dataset.cover])));
+    $$("[data-del]", cont).forEach((b) => b.addEventListener("click", () => onDelete(refs[+b.dataset.del], +b.dataset.del)));
+  }
+
+  /* ---------- Pintar panel ---------- */
+  function pintar() {
+    data = H.data;
+    if (sel.tipo === "cat" && !cat(sel.id)) sel = { tipo: "intro" };
+    if (sel.tipo === "artista" && !(cat(sel.cat)?.artistas || []).some((a) => a.id === sel.id)) sel = { tipo: "cat", id: sel.cat };
+    const origen = { local: "Hay cambios guardados <b>en este navegador</b>.", publicado: "Mostrando el portafolio <b>publicado</b>.", nuevo: "Portafolio <b>vacío</b>: empezá a subir fotos." }[H.origen];
+    root.innerHTML = `
+      <div class="adm">
+        <aside class="adm__side">
+          <div class="adm__brand"><img src="assets/img/logo-icono.png" alt="" /><div>HDZVisuals<small>ADMINISTRACIÓN</small></div></div>
+          <nav class="adm__nav">
+            <p class="adm__group">Inicio</p>
+            <button class="adm__item ${sel.tipo === "intro" ? "is-on" : ""}" data-go="intro">🎬 Video de intro</button>
+            <p class="adm__group">Categorías</p>
+            ${data.categorias.map((c, i) => `
+              <button class="adm__item ${(sel.id === c.id && sel.tipo === "cat") || sel.cat === c.id ? "is-on" : ""}" data-cat="${esc(c.id)}">
+                <span class="sw" style="background:${COLORES[i % COLORES.length]}"></span>${esc(c.nombre)}
+                <em>${c.tipo === "artistas" ? (c.artistas || []).length + " art." : (c.fotos || []).length}</em>
+              </button>`).join("")}
+            <button class="adm__add" id="addCat">＋ Nueva categoría</button>
+          </nav>
+          <div class="adm__foot">
+            <p class="adm__status">${origen}</p>
+            <button class="abtn abtn--pink" id="exportar">⬇ Descargar para publicar</button>
+            <button class="abtn abtn--sm" id="ayuda">¿Cómo publico?</button>
+            ${H.origen === "local" ? '<button class="abtn abtn--sm abtn--danger" id="descartar">Descartar cambios locales</button>' : ""}
+          </div>
+        </aside>
+        <section class="adm__main">
+          <div class="adm__top"><div id="crumbs"></div><button class="adm__x" id="cerrarAdm" aria-label="Cerrar">&times;</button></div>
+          <div class="adm__content" id="content"></div>
+        </section>
+      </div>`;
+    $("#cerrarAdm").addEventListener("click", cerrar);
+    $$("[data-go]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "intro" }; pintar(); }));
+    $$("[data-cat]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "cat", id: b.dataset.cat }; pintar(); }));
+    $("#addCat").addEventListener("click", nuevaCategoria);
+    $("#exportar").addEventListener("click", exportar);
+    $("#ayuda").addEventListener("click", ayuda);
+    $("#descartar")?.addEventListener("click", descartar);
+    if (sel.tipo === "intro") pIntro();
+    else if (sel.tipo === "cat") pCategoria(cat(sel.id));
+    else pArtista(cat(sel.cat), cat(sel.cat).artistas.find((a) => a.id === sel.id));
+    $$("video", root).forEach((v) => { v.addEventListener("mouseenter", () => v.play().catch(() => {})); v.addEventListener("mouseleave", () => v.pause()); });
+  }
+
+  /* ---------- Intro ---------- */
+  function pIntro() {
+    $("#crumbs").innerHTML = `<p class="adm__crumbs">Inicio</p><h2>Video de intro</h2>`;
+    $("#content").innerHTML = `
+      <div class="adm__card">
+        <h3>Lo que se ve dentro del visor circular al entrar a la página</h3>
+        <p class="help">Ideal: un video corto (10–30 s), horizontal y liviano (menos de 30 MB). También podés usar una foto. Si no subís nada, se usa la portada de la primera categoría.</p>
+        <div class="cover">
+          <div class="cover__img" style="aspect-ratio:16/9;width:260px">${miniatura(data.intro)}</div>
+          <div style="flex:1;min-width:220px">${drop(data.intro ? "Reemplazar intro" : "Subir video o foto de intro", false, "image/*,video/*", true)}
+            ${data.intro ? '<button class="abtn abtn--sm abtn--danger" id="quitarIntro">Quitar intro</button>' : ""}
+          </div>
+        </div>
+      </div>`;
+    zonaDrop($(".drop"), async (files) => {
+      const [ref] = await subir([files[0]], $(".progress"));
+      if (!ref) return;
+      const viejo = data.intro;
+      data.intro = ref;
+      await soltarRef(viejo);
+      guardar("Intro actualizada");
+    });
+    $("#quitarIntro")?.addEventListener("click", async () => {
+      const viejo = data.intro;
+      data.intro = null;
+      await soltarRef(viejo);
+      guardar("Intro quitada");
+    });
+  }
+
+  /* ---------- Categoría ---------- */
+  function pCategoria(c) {
+    const idx = data.categorias.indexOf(c);
+    const vacia = c.tipo === "artistas" ? !(c.artistas || []).length : !(c.fotos || []).length;
+    $("#crumbs").innerHTML = `<p class="adm__crumbs">Categoría ${idx + 1} de ${data.categorias.length}</p><h2>${esc(c.nombre)}</h2>`;
+    $("#content").innerHTML = `
+      <div class="adm__card">
+        <h3>Datos de la categoría
+          <span class="adm__row">
+            <button class="abtn abtn--sm" id="subir" ${idx === 0 ? "disabled" : ""} title="Mover antes">↑</button>
+            <button class="abtn abtn--sm" id="bajar" ${idx === data.categorias.length - 1 ? "disabled" : ""} title="Mover después">↓</button>
+            <button class="abtn abtn--sm abtn--danger" id="borrarCat">Eliminar categoría</button>
+          </span>
+        </h3>
+        <div class="adm__fields">
+          <label>Nombre<input type="text" id="cNombre" value="${esc(c.nombre)}" /></label>
+          <label>Tipo
+            <select id="cTipo" ${vacia ? "" : "disabled"}>
+              <option value="general" ${c.tipo === "general" ? "selected" : ""}>General (solo fotos y videos)</option>
+              <option value="artistas" ${c.tipo === "artistas" ? "selected" : ""}>Por artistas (nombre + portada + galería)</option>
+            </select>
+          </label>
+        </div>
+        <label style="margin-top:.8rem">Descripción<textarea id="cDesc" rows="2">${esc(c.descripcion || "")}</textarea></label>
+        ${vacia ? "" : '<p class="help" style="margin:.6rem 0 0">El tipo solo se puede cambiar cuando la categoría está vacía.</p>'}
+        <div class="adm__row" style="margin-top:.9rem"><button class="abtn abtn--pink abtn--sm" id="guardarCat">Guardar cambios</button></div>
+      </div>
+      <div id="catBody"></div>`;
+    $("#guardarCat").addEventListener("click", () => {
+      const nombre = $("#cNombre").value.trim();
+      if (!nombre) return avisar("El nombre no puede quedar vacío");
+      c.nombre = nombre;
+      c.descripcion = $("#cDesc").value.trim();
+      const tipo = $("#cTipo").value;
+      if (vacia && tipo !== c.tipo) {
+        c.tipo = tipo;
+        if (tipo === "artistas") { c.artistas = []; delete c.fotos; } else { c.fotos = []; delete c.artistas; }
+      }
+      guardar("Categoría guardada");
+    });
+    $("#subir").addEventListener("click", () => mover(idx, -1));
+    $("#bajar").addEventListener("click", () => mover(idx, 1));
+    $("#borrarCat").addEventListener("click", () => borrarCategoria(c));
+
+    const body = $("#catBody");
+    if (c.tipo === "artistas") {
+      body.innerHTML = `
+        <div class="adm__card">
+          <h3>Artistas <span class="adm__crumbs">${(c.artistas || []).length} en total</span></h3>
+          <p class="help">Cada artista tiene su nombre, una portada (foto o video) y su galería.</p>
+          <div class="alist" id="alist"></div>
+        </div>`;
+      const al = $("#alist");
+      al.innerHTML = (c.artistas || []).map((a) => `
+        <button class="acard" data-art="${esc(a.id)}">${miniatura(a.portada || (a.fotos || [])[0])}
+          <span>${esc(a.nombre)}<small>${(a.fotos || []).length} archivos${a.lugar ? " · " + esc(a.lugar) : ""}</small></span></button>`).join("") +
+        `<button class="acard acard--new" id="nuevoArt">＋ Añadir artista</button>`;
+      $$("[data-art]", al).forEach((b) => b.addEventListener("click", () => { sel = { tipo: "artista", cat: c.id, id: b.dataset.art }; pintar(); }));
+      $("#nuevoArt").addEventListener("click", () => nuevoArtista(c));
+    } else {
+      body.innerHTML = `
+        <div class="adm__card">
+          <h3>Fotos y videos <span class="adm__crumbs">${(c.fotos || []).length} archivos</span></h3>
+          ${drop("Subí fotos o videos a " + esc(c.nombre))}
+          <div class="thumbs" id="thumbs"></div>
+        </div>`;
+      zonaDrop($(".drop", body), async (files) => {
+        const refs = await subir(files, $(".progress", body));
+        if (!refs.length) return;
+        c.fotos = (c.fotos || []).concat(refs);
+        guardar(`${refs.length} archivo(s) agregados`);
+      });
+      thumbs($("#thumbs"), c.fotos || [], c.portada, {
+        onCover: (r) => { c.portada = c.portada && c.portada.id === r.id ? null : { ...r }; guardar("Portada actualizada"); },
+        onDelete: async (r, i) => {
+          c.fotos.splice(i, 1);
+          if (c.portada && c.portada.id === r.id) c.portada = null;
+          await soltarRef(r);
+          guardar("Archivo quitado");
+        },
+      });
+    }
+  }
+  function mover(i, d) {
+    const [c] = data.categorias.splice(i, 1);
+    data.categorias.splice(i + d, 0, c);
+    guardar("Orden actualizado");
+  }
+  async function nuevaCategoria() {
+    const nombre = prompt("Nombre de la nueva categoría (ej: Bodas, Producto, Moda):");
+    if (!nombre || !nombre.trim()) return;
+    const porArtistas = confirm("¿Organizar esta categoría por artistas?\n\nAceptar = por artistas (nombre + portada + galería)\nCancelar = general (solo fotos y videos)");
+    const c = { id: idUnico(nombre, data.categorias), nombre: nombre.trim(), tipo: porArtistas ? "artistas" : "general", descripcion: "", portada: null };
+    porArtistas ? (c.artistas = []) : (c.fotos = []);
+    data.categorias.push(c);
+    sel = { tipo: "cat", id: c.id };
+    guardar("Categoría creada");
+  }
+  async function borrarCategoria(c) {
+    const n = c.tipo === "artistas" ? (c.artistas || []).length + " artistas" : (c.fotos || []).length + " archivos";
+    if (!confirm(`¿Eliminar la categoría "${c.nombre}" y su contenido (${n})?\nEsto no se puede deshacer.`)) return;
+    data.categorias = data.categorias.filter((x) => x !== c);
+    const refs = [c.portada, ...(c.fotos || []), ...(c.artistas || []).flatMap((a) => [a.portada, ...(a.fotos || [])])].filter(Boolean);
+    for (const r of refs) await soltarRef(r);
+    sel = { tipo: "intro" };
+    guardar("Categoría eliminada");
+  }
+
+  /* ---------- Artista ---------- */
+  function nuevoArtista(c) {
+    $("#catBody").insertAdjacentHTML("afterbegin", `
+      <div class="adm__card" id="formArt">
+        <h3>Nuevo artista</h3>
+        <div class="adm__fields">
+          <label>Nombre del artista o banda *<input type="text" id="aNombre" placeholder="Ej: Nombre del artista" /></label>
+          <label>Lugar<input type="text" id="aLugar" placeholder="Ej: Estadio Nacional" /></label>
+          <label>Fecha<input type="text" id="aFecha" placeholder="Ej: Marzo 2026" /></label>
+        </div>
+        <p class="help" style="margin:.9rem 0 .5rem">Portada (foto o video) — opcional, se puede agregar después:</p>
+        ${drop("Elegir portada", false, "image/*,video/*", true)}
+        <div class="adm__row"><button class="abtn abtn--pink" id="crearArt">Crear artista</button><button class="abtn" id="cancelArt">Cancelar</button></div>
+      </div>`);
+    let portada = null;
+    const form = $("#formArt");
+    zonaDrop($(".drop", form), async (files) => {
+      const [ref] = await subir([files[0]], $(".progress", form));
+      if (!ref) return;
+      if (portada) await H.borrarArchivo(portada);
+      portada = ref;
+      $(".drop strong", form).textContent = "✓ " + (ref.nombre || "Portada lista");
+    });
+    $("#aNombre").focus();
+    $("#cancelArt").addEventListener("click", async () => { if (portada) await H.borrarArchivo(portada); pintar(); });
+    $("#crearArt").addEventListener("click", () => {
+      const nombre = $("#aNombre").value.trim();
+      if (!nombre) return avisar("Escribí el nombre del artista");
+      const a = { id: idUnico(nombre, c.artistas || []), nombre, lugar: $("#aLugar").value.trim(), fecha: $("#aFecha").value.trim(), portada, fotos: [] };
+      c.artistas = (c.artistas || []).concat(a);
+      sel = { tipo: "artista", cat: c.id, id: a.id };
+      guardar("Artista creado");
+    });
+  }
+  function pArtista(c, a) {
+    const i = c.artistas.indexOf(a);
+    $("#crumbs").innerHTML = `<p class="adm__crumbs"><button id="volver">${esc(c.nombre)}</button> / Artista</p><h2>${esc(a.nombre)}</h2>`;
+    $("#volver").addEventListener("click", () => { sel = { tipo: "cat", id: c.id }; pintar(); });
+    $("#content").innerHTML = `
+      <div class="adm__card">
+        <h3>Datos del artista
+          <span class="adm__row">
+            <button class="abtn abtn--sm" id="aSubir" ${i === 0 ? "disabled" : ""}>↑</button>
+            <button class="abtn abtn--sm" id="aBajar" ${i === c.artistas.length - 1 ? "disabled" : ""}>↓</button>
+            <button class="abtn abtn--sm abtn--danger" id="borrarArt">Eliminar artista</button>
+          </span>
+        </h3>
+        <div class="adm__fields">
+          <label>Nombre<input type="text" id="aNombre" value="${esc(a.nombre)}" /></label>
+          <label>Lugar<input type="text" id="aLugar" value="${esc(a.lugar || "")}" /></label>
+          <label>Fecha<input type="text" id="aFecha" value="${esc(a.fecha || "")}" /></label>
+        </div>
+        <div class="adm__row" style="margin-top:.9rem"><button class="abtn abtn--pink abtn--sm" id="guardarArt">Guardar cambios</button></div>
+      </div>
+      <div class="adm__card">
+        <h3>Portada (foto o video)</h3>
+        <p class="help">Es lo que se ve al pasar el mouse por su nombre y arriba de su galería. También podés marcar cualquier foto de la galería con ★.</p>
+        <div class="cover">
+          <div class="cover__img">${miniatura(a.portada)}</div>
+          <div style="flex:1;min-width:220px" id="dropPortada">${drop(a.portada ? "Reemplazar portada" : "Subir portada", false, "image/*,video/*", true)}
+            ${a.portada ? '<button class="abtn abtn--sm abtn--danger" id="quitarPortada">Quitar portada</button>' : ""}</div>
+        </div>
+      </div>
+      <div class="adm__card">
+        <h3>Galería <span class="adm__crumbs">${(a.fotos || []).length} archivos</span></h3>
+        <div id="dropFotos">${drop("Subí las fotos y videos de " + esc(a.nombre))}</div>
+        <div class="thumbs" id="thumbs"></div>
+      </div>`;
+    $("#guardarArt").addEventListener("click", () => {
+      const nombre = $("#aNombre").value.trim();
+      if (!nombre) return avisar("El nombre no puede quedar vacío");
+      Object.assign(a, { nombre, lugar: $("#aLugar").value.trim(), fecha: $("#aFecha").value.trim() });
+      guardar("Artista guardado");
+    });
+    const moverA = (d) => { c.artistas.splice(i, 1); c.artistas.splice(i + d, 0, a); guardar("Orden actualizado"); };
+    $("#aSubir").addEventListener("click", () => moverA(-1));
+    $("#aBajar").addEventListener("click", () => moverA(1));
+    $("#borrarArt").addEventListener("click", async () => {
+      if (!confirm(`¿Eliminar a "${a.nombre}" y sus ${(a.fotos || []).length} archivos?`)) return;
+      c.artistas.splice(i, 1);
+      for (const r of [a.portada, ...(a.fotos || [])].filter(Boolean)) await soltarRef(r);
+      sel = { tipo: "cat", id: c.id };
+      guardar("Artista eliminado");
+    });
+    zonaDrop($("#dropPortada .drop"), async (files) => {
+      const [ref] = await subir([files[0]], $("#dropPortada .progress"));
+      if (!ref) return;
+      const viejo = a.portada;
+      a.portada = ref;
+      await soltarRef(viejo);
+      guardar("Portada actualizada");
+    });
+    $("#quitarPortada")?.addEventListener("click", async () => {
+      const viejo = a.portada;
+      a.portada = null;
+      await soltarRef(viejo);
+      guardar("Portada quitada");
+    });
+    zonaDrop($("#dropFotos .drop"), async (files) => {
+      const refs = await subir(files, $("#dropFotos .progress"));
+      if (!refs.length) return;
+      a.fotos = (a.fotos || []).concat(refs);
+      guardar(`${refs.length} archivo(s) agregados`);
+    });
+    thumbs($("#thumbs"), a.fotos || [], a.portada, {
+      onCover: async (r) => {
+        const viejo = a.portada;
+        a.portada = viejo && viejo.id === r.id ? null : { ...r };
+        await soltarRef(viejo);
+        guardar("Portada actualizada");
+      },
+      onDelete: async (r, k) => {
+        a.fotos.splice(k, 1);
+        if (a.portada && a.portada.id === r.id) a.portada = null;
+        await soltarRef(r);
+        guardar("Archivo quitado");
+      },
+    });
+  }
+
+  /* ---------- Publicar ---------- */
+  async function exportar() {
+    const b = $("#exportar");
+    b.disabled = true;
+    b.textContent = "Preparando…";
+    try {
+      const zip = await H.exportar(data);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(zip);
+      a.download = `hdzvisuals-portafolio-${new Date().toISOString().slice(0, 10)}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      avisar("Zip descargado");
+      ayuda();
+    } catch (e) {
+      console.error(e);
+      alert("No se pudo generar el zip: " + e.message);
+    }
+    b.disabled = false;
+    b.textContent = "⬇ Descargar para publicar";
+  }
+  function ayuda() {
+    alert(
+      "Cómo publicar tus cambios para que todos los vean:\n\n" +
+      "1. Tocá «Descargar para publicar». Se baja un .zip.\n" +
+      "2. Descomprimilo DENTRO de la carpeta del sitio web (reemplazá los archivos si te pregunta). Trae:\n" +
+      "     • assets/portafolio.js\n" +
+      "     • assets/media/ (tus fotos y videos nuevos)\n" +
+      "3. Subí esos archivos a tu hosting (GitHub, Netlify, etc.).\n\n" +
+      "Mientras tanto, todo lo que subas queda guardado en este navegador y lo ves aquí mismo."
+    );
+  }
+  async function descartar() {
+    if (!confirm("¿Borrar los cambios guardados en este navegador y volver a lo publicado?\n\nDescargá primero el zip si querés conservarlos.")) return;
+    await H.descartarLocal();
+    sessionStorage.removeItem("hdz-admin");
+    location.hash = "";
+    location.reload();
+  }
+
+  // Pedir al navegador que no borre los datos guardados
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+})();

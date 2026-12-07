@@ -4,16 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HDZVisuals | Fotografía de conciertos en Costa Rica</title>
-  <meta name="description" content="HDZVisuals — Fotógrafo de conciertos, festivales y eventos en Costa Rica. Narrando historias a través del lente." />
+  <meta name="description" content="HDZVisuals — Fotografía de conciertos, deportes, retratos y actividades en Costa Rica. Narrando historias a través del lente." />
   <meta property="og:title" content="HDZVisuals | Fotografía de conciertos en Costa Rica" />
-  <meta property="og:description" content="Narrando historias a través del lente. Conciertos, festivales y eventos en Costa Rica." />
+  <meta property="og:description" content="Narrando historias a través del lente. Conciertos, deportes, retratos y actividades en Costa Rica." />
   <meta property="og:image" content="assets/img/og-image.jpg" />
-  <meta name="theme-color" content="#07080d" />
+  <meta name="theme-color" content="#050507" />
   <link rel="icon" type="image/png" href="assets/img/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="assets/css/styles.css" />
+  <link rel="stylesheet" href="assets/css/admin.css" />
 </head>
 <body class="is-loading">
 
@@ -41,8 +42,8 @@
       <span>HDZ<b>Visuals</b></span>
     </a>
     <nav class="nav__links" id="navLinks">
-      <a href="#destacados">Shows</a>
       <a href="#portafolio">Portafolio</a>
+      <a href="#momentos">Momentos</a>
       <a href="#sobre-mi">Sobre mí</a>
       <a href="#servicios">Servicios</a>
       <a href="#contacto" class="nav__cta">Cotizar</a>
@@ -52,82 +53,68 @@
     </button>
   </header>
 
-  <!-- ============ HERO ============ -->
-  <section class="hero" id="inicio">
-    <div class="hero__beams" aria-hidden="true">
-      <span class="beam" style="--x:8%;  --c:var(--pink);   --d:7s;  --r:18deg"></span>
-      <span class="beam" style="--x:28%; --c:var(--blue);   --d:9s;  --r:-14deg"></span>
-      <span class="beam" style="--x:50%; --c:var(--yellow); --d:6s;  --r:10deg"></span>
-      <span class="beam" style="--x:72%; --c:var(--green);  --d:8s;  --r:-20deg"></span>
-      <span class="beam" style="--x:92%; --c:var(--pink);   --d:10s; --r:16deg"></span>
-    </div>
-    <div class="hero__cards" id="heroCards" aria-hidden="true"><div class="hero__space" id="heroSpace"></div></div>
-    <div class="hero__haze" aria-hidden="true"></div>
+  <!-- ============ INTRO: visor que se abre al hacer scroll ============ -->
+  <section class="intro" id="inicio">
+    <div class="intro__sticky">
+      <div class="intro__media" id="introMedia"></div>
+      <div class="intro__shade" id="introShade"></div>
 
-    <div class="hero__content">
-      <p class="eyebrow"><span class="dot"></span> En vivo · Costa Rica</p>
-      <h1>
-        <span class="hero__line">La energía del show,</span>
-        <span class="hero__typed"><span class="grad" id="typed">congelada en un frame.</span><span class="caret"></span></span>
+      <h1 class="intro__title" aria-label="HDZVisuals">
+        <span class="intro__word intro__word--top" id="wordTop">HDZ</span>
+        <span class="intro__word intro__word--bottom" id="wordBottom">VISUALS</span>
       </h1>
-      <p class="hero__sub">Fotografía de conciertos, festivales y escena musical tica — desde el bar pequeño hasta el estadio lleno.</p>
-      <div class="hero__cta">
-        <a href="#portafolio" class="btn">Ver portafolio</a>
-        <a href="#contacto" class="btn btn--ghost">Trabajemos juntos</a>
-      </div>
-    </div>
 
-    <div class="eq" id="eq" aria-hidden="true"></div>
+      <div class="hud" id="hud" aria-hidden="true">
+        <svg class="hud__ring" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="98" class="hud__ticks" />
+          <circle cx="100" cy="100" r="92" class="hud__arc" />
+        </svg>
+        <span class="hud__label hud__label--tl">ISO 3200</span>
+        <span class="hud__label hud__label--tr"><i class="rec"></i> REC <b id="recTime">00:00:00</b></span>
+        <span class="hud__label hud__label--bl">1/250s · ƒ2.8</span>
+        <span class="hud__label hud__label--br">SAN JOSÉ · CR</span>
+      </div>
+
+      <div class="intro__tagline" id="introTagline">
+        <p class="eyebrow"><span class="dot"></span> En vivo · Costa Rica</p>
+        <p class="intro__lead">Narrando historias<br /><span class="grad">a través del lente.</span></p>
+        <p class="intro__sub">Conciertos · Deportes · Retratos · Actividades</p>
+      </div>
+
+      <a href="#portafolio" class="intro__hint" id="introHint">Desliza para entrar <span>↓</span></a>
+    </div>
   </section>
 
   <!-- ============ MARQUEE ============ -->
   <div class="marquee" aria-hidden="true">
-    <div class="marquee__track">
-      <span>Conciertos</span><i>✦</i><span>Festivales</span><i>✦</i><span>Bandas locales</span><i>✦</i><span>Artistas internacionales</span><i>✦</i><span>Backstage</span><i>✦</i><span>Eventos</span><i>✦</i>
-      <span>Conciertos</span><i>✦</i><span>Festivales</span><i>✦</i><span>Bandas locales</span><i>✦</i><span>Artistas internacionales</span><i>✦</i><span>Backstage</span><i>✦</i><span>Eventos</span><i>✦</i>
-    </div>
+    <div class="marquee__track" id="marquee"></div>
   </div>
 
-  <!-- ============ MANIFIESTO (texto que se ilumina al bajar) ============ -->
+  <!-- ============ PORTAFOLIO: categorías ============ -->
+  <section class="section section--wide" id="portafolio">
+    <div class="section__head section__head--left">
+      <p class="eyebrow">Portafolio</p>
+      <h2>Elegí una categoría</h2>
+    </div>
+    <div class="panels" id="panels"></div>
+  </section>
+
+  <!-- ============ MANIFIESTO ============ -->
   <section class="manifesto" id="manifesto">
     <div class="manifesto__sticky">
       <p class="manifesto__label">— Narrando historias a través del lente</p>
-      <p class="manifesto__text" id="manifestoText">HDZVisuals es el espacio donde la música se vuelve imagen. Cada show nace, explota y desaparece en segundos. Yo estoy ahí para que ese momento se quede para siempre.</p>
+      <p class="manifesto__text" id="manifestoText">HDZVisuals es el espacio donde el momento se vuelve imagen. Un show, un gol, una mirada: todo pasa en segundos. Yo estoy ahí para que se quede para siempre.</p>
     </div>
   </section>
 
-  <!-- ============ SHOWS DESTACADOS (rollo de película horizontal) ============ -->
-  <section class="film" id="destacados">
-    <div class="film__sticky">
-      <div class="film__head">
-        <p class="eyebrow">Rollo 01</p>
-        <h2>Shows destacados</h2>
-      </div>
-      <div class="film__strip">
-        <div class="film__track" id="filmTrack"></div>
-      </div>
-      <div class="film__progress"><span id="filmProgress"></span></div>
-    </div>
-  </section>
-
-  <!-- ============ PORTAFOLIO ============ -->
-  <section class="section" id="portafolio">
+  <!-- ============ MOMENTOS: polaroids que se pueden arrastrar ============ -->
+  <section class="momentos" id="momentos">
     <div class="section__head">
-      <p class="eyebrow">Portafolio</p>
-      <h2>Desde el foso</h2>
-      <p class="section__lead">Una selección de shows que he tenido la dicha de fotografiar. Tocá cualquier foto para verla en grande.</p>
+      <p class="eyebrow">Momentos</p>
+      <h2>Sobre la mesa</h2>
+      <p class="section__lead">Arrastrá las fotos para moverlas. Tocá una para verla en grande.</p>
     </div>
-
-    <div class="filters" id="filters">
-      <button class="filter is-active" data-filter="todas">Todas</button>
-      <button class="filter" data-filter="conciertos">Conciertos</button>
-      <button class="filter" data-filter="festivales">Festivales</button>
-      <button class="filter" data-filter="backstage">Backstage</button>
-      <button class="filter" data-filter="eventos">Eventos</button>
-    </div>
-
-    <div class="gallery" id="gallery"></div>
-    <p class="gallery__empty" id="galleryEmpty" hidden>Todavía no hay fotos en esta categoría.</p>
+    <div class="table" id="table"></div>
   </section>
 
   <!-- ============ SOBRE MÍ ============ -->
@@ -145,8 +132,8 @@
     <div class="about__text">
       <p class="eyebrow">Sobre mí</p>
       <h2>Narrando historias<br />a través del lente</h2>
-      <p>Soy un fotógrafo costarricense que encontró su lugar entre parlantes, luces y multitudes. Aunque hago fotografía en general — retratos, eventos y producto — mi pasión está en la música en vivo.</p>
-      <p>Me gusta contar el show completo: la tensión antes de salir a escena, el momento exacto del salto, la reacción del público y lo que pasa detrás del telón. Trabajo con bandas, artistas, productoras y venues en todo el país.</p>
+      <p>Soy un fotógrafo costarricense que encontró su lugar entre parlantes, luces y multitudes. Mi pasión es la música en vivo, pero también cubro deportes, hago retratos y documento todo tipo de actividades.</p>
+      <p>Me gusta contar la historia completa: la tensión antes de salir a escena, el momento exacto del salto, la reacción del público y lo que pasa detrás del telón.</p>
       <ul class="stats">
         <li><strong data-count="150">0</strong><span>Shows fotografiados</span></li>
         <li><strong data-count="40">0</strong><span>Artistas y bandas</span></li>
@@ -155,7 +142,7 @@
     </div>
   </section>
 
-  <!-- ============ SERVICIOS (fotos colgando del hilo, como en el cuarto oscuro) ============ -->
+  <!-- ============ SERVICIOS: fotos colgadas del hilo ============ -->
   <section class="services" id="servicios">
     <div class="section__head">
       <p class="eyebrow">Servicios</p>
@@ -164,48 +151,32 @@
     </div>
     <div class="line" id="line">
       <div class="line__inner" id="lineInner">
-        <svg class="line__svg" id="lineSvg" aria-hidden="true"><path id="linePath" /></svg>
-        <article class="hang" style="--c: var(--pink)">
-          <span class="hang__clip"></span>
-          <div class="hang__photo" data-seed="3"></div>
-          <div class="hang__body">
-            <h3>Conciertos</h3>
-            <p>Cobertura completa del show: foso, público y ambiente. Entrega rápida para publicar mientras el hype sigue vivo.</p>
-          </div>
+        <svg class="line__svg" aria-hidden="true"><path id="linePath" /></svg>
+        <article class="hang" data-cat="conciertos" style="--c: var(--pink)">
+          <span class="hang__clip"></span><div class="hang__photo"></div>
+          <div class="hang__body"><h3>Conciertos</h3><p>Cobertura completa del show: foso, público y ambiente. Entrega rápida para publicar mientras el hype sigue vivo.</p></div>
         </article>
-        <article class="hang" style="--c: var(--yellow)">
-          <span class="hang__clip"></span>
-          <div class="hang__photo" data-seed="7"></div>
-          <div class="hang__body">
-            <h3>Festivales</h3>
-            <p>Jornadas largas, varios escenarios y todo el contexto: line-up, público, stands y momentos espontáneos.</p>
-          </div>
+        <article class="hang" data-cat="deportes" style="--c: var(--yellow)">
+          <span class="hang__clip"></span><div class="hang__photo"></div>
+          <div class="hang__body"><h3>Deportes</h3><p>Partidos, carreras y torneos. Acción congelada en el momento exacto.</p></div>
         </article>
-        <article class="hang" style="--c: var(--green)">
-          <span class="hang__clip"></span>
-          <div class="hang__photo" data-seed="11"></div>
-          <div class="hang__body">
-            <h3>Promo de artistas</h3>
-            <p>Sesiones para bandas y solistas: portadas, prensa, Spotify y redes sociales.</p>
-          </div>
+        <article class="hang" data-cat="retratos" style="--c: var(--green)">
+          <span class="hang__clip"></span><div class="hang__photo"></div>
+          <div class="hang__body"><h3>Retratos</h3><p>Sesiones personales y para artistas: portadas, prensa y redes sociales.</p></div>
         </article>
-        <article class="hang" style="--c: var(--blue)">
-          <span class="hang__clip"></span>
-          <div class="hang__photo" data-seed="16"></div>
-          <div class="hang__body">
-            <h3>Eventos y más</h3>
-            <p>Eventos corporativos, lanzamientos, fiestas y fotografía general. Con buena luz… o sin ella.</p>
-          </div>
+        <article class="hang" data-cat="actividades" style="--c: var(--blue)">
+          <span class="hang__clip"></span><div class="hang__photo"></div>
+          <div class="hang__body"><h3>Actividades</h3><p>Eventos, lanzamientos, ferias y celebraciones. Con buena luz… o sin ella.</p></div>
         </article>
       </div>
     </div>
   </section>
 
-  <!-- ============ CONTACTO (con collage de fondo) ============ -->
+  <!-- ============ CONTACTO ============ -->
   <section class="contact" id="contacto">
-    <div class="collage" id="collage" aria-hidden="true"><div class="collage__track" id="collageTrack"></div></div>
+    <div class="collage" aria-hidden="true"><div class="collage__track" id="collageTrack"></div></div>
     <div class="contact__inner">
-      <p class="contact__kicker">¿Tenés un show próximamente?</p>
+      <p class="contact__kicker">¿Tenés un show, partido o sesión próximamente?</p>
       <h2 class="contact__pill">HABLEMOS</h2>
       <div class="contact__box">
         <div class="contact__info">
@@ -226,16 +197,8 @@
         <form class="contact__form" id="contactForm">
           <label>Nombre<input type="text" name="nombre" required placeholder="Tu nombre o el de tu banda" /></label>
           <div class="row">
-            <label>Fecha del evento<input type="date" name="fecha" /></label>
-            <label>Tipo
-              <select name="tipo">
-                <option>Concierto</option>
-                <option>Festival</option>
-                <option>Sesión promo</option>
-                <option>Evento</option>
-                <option>Otro</option>
-              </select>
-            </label>
+            <label>Fecha<input type="date" name="fecha" /></label>
+            <label>Tipo<select name="tipo" id="tipoSelect"></select></label>
           </div>
           <label>Lugar<input type="text" name="lugar" placeholder="Ej: Pepper's Club, Estadio Nacional, Jazz Café…" /></label>
           <label>Mensaje<textarea name="mensaje" rows="3" placeholder="Contame un poco del proyecto"></textarea></label>
@@ -250,21 +213,38 @@
   <footer class="footer">
     <img src="assets/img/logo-blanco.png" alt="HDZVisuals — Narrando historias a través del lente" class="footer__logo" />
     <p>Narrando historias a través del lente · Costa Rica 🇨🇷</p>
-    <p class="footer__copy">© <span id="year"></span> HDZVisuals. Todas las fotos son propiedad del autor.</p>
+    <p class="footer__copy">© <span id="year"></span> HDZVisuals. Todas las fotos son propiedad del autor. · <a href="#admin" class="footer__admin">Administrar</a></p>
   </footer>
+
+  <!-- ============ VISTA DE CATEGORÍA / ARTISTA (dentro de la misma página) ============ -->
+  <div class="view" id="view" aria-hidden="true" role="dialog">
+    <div class="view__bar">
+      <button class="view__back" id="viewBack">← <span id="viewBackText">Volver</span></button>
+      <a href="#portafolio" class="view__brand"><img src="assets/img/logo-icono.png" alt="" /> HDZ<b>Visuals</b></a>
+      <button class="view__close" id="viewClose" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="view__body" id="viewBody"></div>
+  </div>
 
   <!-- ============ LIGHTBOX ============ -->
   <div class="lightbox" id="lightbox" aria-hidden="true" role="dialog">
     <button class="lightbox__close" id="lbClose" aria-label="Cerrar">&times;</button>
     <button class="lightbox__nav lightbox__prev" id="lbPrev" aria-label="Anterior">&#8249;</button>
-    <figure>
-      <img id="lbImg" alt="" />
+    <figure id="lbFigure">
+      <div class="lightbox__media" id="lbMedia"></div>
       <figcaption id="lbCaption"></figcaption>
     </figure>
     <button class="lightbox__nav lightbox__next" id="lbNext" aria-label="Siguiente">&#8250;</button>
   </div>
 
-  <script src="assets/js/fotos.js"></script>
+  <!-- ============ PANEL DE ADMINISTRACIÓN ============ -->
+  <div class="admin" id="admin" aria-hidden="true" role="dialog"></div>
+
+  <!-- Portafolio publicado (lo genera el panel o generar-portafolio.py). Si no existe, se ignora. -->
+  <script src="assets/portafolio.js"></script>
+  <script src="assets/js/store.js"></script>
+  <script src="assets/js/demo.js"></script>
   <script src="assets/js/main.js"></script>
+  <script src="assets/js/admin.js"></script>
 </body>
 </html>

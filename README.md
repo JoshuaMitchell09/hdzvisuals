@@ -1,24 +1,55 @@
 # HDZVisuals — Portafolio
 
-Sitio web de portafolio para **HDZVisuals**, fotografía de conciertos y eventos en Costa Rica.
-Es una página estática (HTML + CSS + JS), sin dependencias: se puede abrir directo o publicar en GitHub Pages, Netlify o Vercel.
+Sitio web de portafolio para **HDZVisuals**: fotografía de conciertos (principal), deportes, retratos y actividades en Costa Rica.
+Es una página estática (HTML + CSS + JS), sin dependencias ni servicios externos.
 
-## Agregar las fotos
+## Agregar fotos desde la misma página (panel «Administrar»)
 
-1. Copiá las fotos a `assets/conciertos/` (opcional: subcarpetas `conciertos/`, `festivales/`, `backstage/`, `eventos/` para los filtros).
-2. Corré:
-   ```bash
-   python3 generar-galeria.py --reducir
-   ```
-   Esto reduce las fotos a 2000 px (para que la página cargue rápido) y genera `assets/js/fotos.js`.
-3. Abrí `assets/js/fotos.js` y ajustá títulos (`titulo`), lugares (`lugar`) y cuál foto va de fondo en el inicio (`portada: true`).
+1. Abrí `index.html` en **Chrome** (doble clic o desde tu hosting).
+2. Abajo de todo, tocá **Administrar** (o agregá `#admin` a la dirección). PIN inicial: `hdz2026`
+   (cambialo en `assets/js/admin.js`, constante `ADMIN_PIN`).
+3. En el panel podés:
+   - **Video de intro**: el video que se ve dentro del visor circular al entrar.
+   - **Conciertos**: crear cada **artista** (nombre, lugar, fecha, portada en foto o video) y subir su galería.
+   - **Deportes, Retratos, Actividades**: subir fotos y videos directamente.
+   - **Nueva categoría** / **Eliminar categoría**, cambiar nombre, descripción y orden.
+   - Marcar la portada de cualquier categoría o artista con ★.
+4. Todo se guarda en tu navegador al instante (las fotos grandes se optimizan solas).
+
+### Publicar para que todos lo vean
+
+1. En el panel, tocá **Descargar para publicar**. Se baja un `.zip`.
+2. Descomprimilo dentro de la carpeta del sitio (trae `assets/portafolio.js` y `assets/media/`).
+3. Subí esos archivos a tu hosting (GitHub Pages, Netlify, etc.).
+
+## Cargar muchas fotos de una vez (opcional)
+
+Si tenés las fotos en carpetas, copialas a `assets/portafolio/` así:
+
+```
+assets/portafolio/
+  Conciertos/
+    Nombre del Artista/     (fotos y videos; "portada.jpg" opcional)
+  Deportes/
+  Retratos/
+  Actividades/
+  VIDEOS INTRO CONCIERTOS Y PARA PORTAFOLIO/
+    intro.mp4               (el que diga "intro" va al visor del inicio)
+    Nombre del Artista.mp4  (si coincide con un artista, es su portada)
+```
+
+y corré:
+
+```bash
+python3 generar-portafolio.py --reducir
+```
 
 ## Personalizar
 
-- **Foto de perfil:** guardala como `assets/img/perfil.jpg` (mientras no exista se muestra el logo).
-- **Instagram, WhatsApp y correo:** en `index.html`, sección `#contacto`.
-- **Número de WhatsApp del formulario:** constante `WHATSAPP` en `assets/js/main.js` (formato `506XXXXXXXX`).
-- **Cifras de "Sobre mí"** (shows, artistas, provincias): atributos `data-count` en `index.html`.
+- **Foto de perfil:** `assets/img/perfil.jpg`.
+- **Instagram, WhatsApp y correo:** `index.html`, sección `#contacto`.
+- **Número de WhatsApp del formulario:** constante `WHATSAPP` en `assets/js/main.js`.
+- **Cifras de "Sobre mí":** atributos `data-count` en `index.html`.
 - **Colores de marca:** variables al inicio de `assets/css/styles.css`.
 
 ## Ver localmente
