@@ -53,6 +53,7 @@ window.HDZ = window.HDZ || {};
   H.DEFAULT = () => ({
     version: 1,
     intro: null,
+    intros: [],
     categorias: [
       { id: "conciertos", nombre: "Conciertos", tipo: "artistas", descripcion: "Artistas nacionales e internacionales desde el foso.", portada: null, artistas: [] },
       { id: "deportes", nombre: "Deportes", tipo: "general", descripcion: "Velocidad, esfuerzo y emoción en cada jugada.", portada: null, fotos: [] },
@@ -140,6 +141,7 @@ window.HDZ = window.HDZ || {};
     const refs = [];
     const add = (r) => r && refs.push(r);
     add(data.intro);
+    (data.intros || []).forEach(add);
     for (const c of data.categorias) {
       add(c.portada);
       (c.fotos || []).forEach(add);

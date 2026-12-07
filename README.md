@@ -9,7 +9,7 @@ Es una página estática (HTML + CSS + JS), sin dependencias ni servicios extern
 2. Abajo de todo, tocá **Administrar** (o agregá `#admin` a la dirección). PIN inicial: `hdz2026`
    (cambialo en `assets/js/admin.js`, constante `ADMIN_PIN`).
 3. En el panel podés:
-   - **Video de intro**: el video que se ve dentro del visor circular al entrar.
+   - **Videos de intro**: uno o varios videos que rotan dentro del visor circular al entrar (con efecto de enfoque).
    - **Conciertos**: crear cada **artista** (nombre, lugar, fecha, portada en foto o video) y subir su galería.
    - **Deportes, Retratos, Actividades**: subir fotos y videos directamente.
    - **Nueva categoría** / **Eliminar categoría**, cambiar nombre, descripción y orden.

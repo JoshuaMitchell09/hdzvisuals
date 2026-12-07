@@ -197,7 +197,7 @@ const ADMIN_PIN = "hdz2026";
           <div class="adm__brand"><img src="assets/img/logo-icono.png" alt="" /><div>HDZVisuals<small>ADMINISTRACIÓN</small></div></div>
           <nav class="adm__nav">
             <p class="adm__group">Inicio</p>
-            <button class="adm__item ${sel.tipo === "intro" ? "is-on" : ""}" data-go="intro">🎬 Video de intro</button>
+            <button class="adm__item ${sel.tipo === "intro" ? "is-on" : ""}" data-go="intro">🎬 Videos de intro <em>${(data.intros || []).length || (data.intro ? 1 : 0)}</em></button>
             <p class="adm__group">Categorías</p>
             ${data.categorias.map((c, i) => `
               <button class="adm__item ${(sel.id === c.id && sel.tipo === "cat") || sel.cat === c.id ? "is-on" : ""}" data-cat="${esc(c.id)}">
@@ -240,31 +240,34 @@ const ADMIN_PIN = "hdz2026";
 
   /* ---------- Intro ---------- */
   function pIntro() {
-    $("#crumbs").innerHTML = `<p class="adm__crumbs">Inicio</p><h2>Video de intro</h2>`;
+    // compatibilidad: un solo intro viejo pasa a la lista
+    if (data.intro && !(data.intros || []).length) { data.intros = [data.intro]; data.intro = null; }
+    data.intros = data.intros || [];
+    $("#crumbs").innerHTML = `<p class="adm__crumbs">Inicio</p><h2>Videos de intro</h2>`;
     $("#content").innerHTML = `
       <div class="adm__card">
-        <h3>Lo que se ve dentro del visor circular al entrar a la página</h3>
-        <p class="help">Ideal: un video corto (10–30 s), horizontal y liviano (menos de 30 MB). También podés usar una foto. Si no subís nada, se usa la portada de la primera categoría.</p>
-        <div class="cover">
-          <div class="cover__img" style="aspect-ratio:16/9;width:260px">${miniatura(data.intro)}</div>
-          <div style="flex:1;min-width:220px">${drop(data.intro ? "Reemplazar intro" : "Subir video o foto de intro", false, "image/*,video/*", true)}
-            ${data.intro ? '<button class="abtn abtn--sm abtn--danger" id="quitarIntro">Quitar intro</button>' : ""}
-          </div>
-        </div>
+        <h3>Lo que se ve dentro del visor circular al entrar a la página <span class="adm__crumbs">${data.intros.length} clips</span></h3>
+        <p class="help">Subí uno o varios videos: van rotando cada 6 segundos con un efecto de enfoque sobre el artista. Mejor si el artista está al centro y cada video pesa menos de 20 MB. Si no subís nada, se usa la portada de la primera categoría.</p>
+        ${drop("Subí tus videos de intro")}
+        <div class="thumbs" id="thumbs"></div>
       </div>`;
     zonaDrop($(".drop"), async (files) => {
-      const [ref] = await subir([files[0]], $(".progress"));
-      if (!ref) return;
-      const viejo = data.intro;
-      data.intro = ref;
-      await soltarRef(viejo);
-      guardar("Intro actualizada");
+      const refs = await subir(files, $(".progress"));
+      if (!refs.length) return;
+      data.intros = data.intros.concat(refs);
+      guardar(`${refs.length} clip(s) agregados al intro`);
     });
-    $("#quitarIntro")?.addEventListener("click", async () => {
-      const viejo = data.intro;
-      data.intro = null;
-      await soltarRef(viejo);
-      guardar("Intro quitada");
+    thumbs($("#thumbs"), data.intros, null, {
+      onCover: (r) => {
+        // ★ en el intro = mover ese clip al primer lugar
+        data.intros = [r, ...data.intros.filter((x) => x !== r)];
+        guardar("Ese clip ahora va primero");
+      },
+      onDelete: async (r, i) => {
+        data.intros.splice(i, 1);
+        await soltarRef(r);
+        guardar("Clip quitado");
+      },
     });
   }
 

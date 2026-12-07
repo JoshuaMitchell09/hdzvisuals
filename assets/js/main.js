@@ -83,11 +83,55 @@
    * Intro: el visor se abre al hacer scroll
    * ========================================================= */
   const intro = $("#inicio"), introMedia = $("#introMedia"), hud = $("#hud");
+  // Lista de clips del intro: varios videos que van rotando dentro del visor
+  H.introClips = (d) => (d.intros && d.intros.length ? d.intros : d.intro ? [d.intro] : []);
+  let introTimer = null;
+  const CLIP_SEG = 6500; // cuánto dura cada clip en pantalla (ms)
   function renderIntro() {
+    clearTimeout(introTimer);
     introMedia.innerHTML = "";
-    const c0 = data.categorias[0];
-    const ref = data.intro || (c0 && portadaCat(c0));
-    introMedia.appendChild(medio(ref, { fondo: 7, w: 1600, h: 1000, autoplay: true, lazy: false }));
+    let clips = H.introClips(data);
+    if (!clips.length) {
+      const c0 = data.categorias[0];
+      clips = [c0 && portadaCat(c0)];
+    }
+    const els = clips.map((ref, i) => {
+      const el = medio(ref, { fondo: 7 + i, w: 1600, h: 1000, lazy: false });
+      el.classList.add("intro__clip");
+      if (ref && ref.foco) el.style.setProperty("--foco", ref.foco);
+      if (el.tagName === "VIDEO") {
+        el.preload = i < 2 ? "auto" : "none";
+        // empezar un poco después del inicio (evita la pantalla negra del principio)
+        el.addEventListener("loadedmetadata", () => { if (el.duration > 12) el.currentTime = Math.min(el.duration * 0.12, 8); }, { once: true });
+      }
+      introMedia.appendChild(el);
+      return el;
+    });
+    const af = document.createElement("span");
+    af.className = "intro__af";
+    af.innerHTML = "<i></i><i></i><i></i><i></i><b>AF</b>";
+    introMedia.appendChild(af);
+    let actual = -1;
+    const mostrar = (i) => {
+      const prev = els[actual];
+      actual = i;
+      const el = els[i];
+      el.classList.add("is-on");
+      if (el.tagName === "VIDEO") { el.preload = "auto"; el.play().catch(() => {}); }
+      if (prev && prev !== el) {
+        prev.classList.remove("is-on");
+        if (prev.tagName === "VIDEO") setTimeout(() => prev.pause(), 900);
+      }
+      const next = els[(i + 1) % els.length];
+      if (next && next.tagName === "VIDEO") next.preload = "auto";
+      if (!reduce) {
+        introMedia.classList.remove("is-focusing");
+        void introMedia.offsetWidth;
+        introMedia.classList.add("is-focusing");
+      }
+      if (els.length > 1 && !reduce) introTimer = setTimeout(() => mostrar((actual + 1) % els.length), CLIP_SEG);
+    };
+    mostrar(0);
   }
   const recEl = $("#recTime");
   const recStart = Date.now();
@@ -301,11 +345,13 @@
     const p = clamp(-ir.top / (ir.height - vh), 0, 1);
     const e = 1 - Math.pow(1 - clamp(p / 0.75, 0, 1), 3);
     const r0 = Math.min(window.innerWidth, vh) * (window.innerWidth < 700 ? 0.34 : 0.2);
-    const r1 = Math.hypot(window.innerWidth, vh) / 2 + 10;
-    const r = r0 + (r1 - r0) * e;
-    introMedia.style.setProperty("--r", r + "px");
-    introMedia.style.setProperty("--zoom", (1.25 - 0.25 * e).toFixed(3));
-    hud.style.setProperty("--r", r + "px");
+    const W = window.innerWidth;
+    const w = 2 * r0 + (W - 2 * r0) * e, h = 2 * r0 + (vh - 2 * r0) * e;
+    introMedia.style.setProperty("--w", w + "px");
+    introMedia.style.setProperty("--h", h + "px");
+    introMedia.style.setProperty("--br", r0 * (1 - e) + "px");
+    introMedia.style.setProperty("--zoom", (1.08 - 0.08 * e).toFixed(3));
+    hud.style.setProperty("--r", Math.min(w, h) / 2 + "px");
     hud.style.opacity = 1 - clamp(p / 0.35, 0, 1);
     const wt = $("#wordTop"), wb = $("#wordBottom");
     wt.style.transform = `translate(${-e * 70}vw, ${-e * 45}vh)`;

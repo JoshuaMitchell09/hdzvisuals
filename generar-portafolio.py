@@ -12,7 +12,7 @@ Estructura esperada dentro de  assets/portafolio/ :
         foto.jpg ...
     Retratos/  Actividades/  ...
     VIDEOS INTRO CONCIERTOS Y PARA PORTAFOLIO/
-        intro.mp4                    <- el que tenga "intro" en el nombre va al visor del inicio
+        cualquier-video.mp4          <- todos van rotando dentro del visor del inicio
         Nombre del Artista.mp4       <- si el nombre coincide con un artista, es su portada en video
 
 Uso:
@@ -95,7 +95,7 @@ def main():
             if p.is_file():
                 reducir(p)
 
-    data = {"version": 1, "intro": None, "categorias": []}
+    data = {"version": 1, "intro": None, "intros": [], "categorias": []}
     artistas_por_slug = {}
     for d in cat_dirs:
         cid = slug(d.name)
@@ -118,23 +118,28 @@ def main():
             cat["fotos"] = [ref(f) for f in archivos(d)]
         data["categorias"].append(cat)
 
+    # Asegurar las 4 categorías base aunque todavía no tengan carpeta
+    existentes = {c["id"] for c in data["categorias"]}
+    for cid in ORDEN:
+        if cid not in existentes:
+            tipo = "artistas" if cid == "conciertos" else "general"
+            c = {"id": cid, "nombre": cid.title(), "tipo": tipo, "descripcion": DESCRIPCIONES[cid], "portada": None}
+            c["artistas" if tipo == "artistas" else "fotos"] = []
+            data["categorias"].append(c)
+    data["categorias"].sort(key=lambda c: ORDEN.index(c["id"]) if c["id"] in ORDEN else 99)
+
     # Videos de intro / portadas de artistas
     sueltos = []
     for d in intro_dirs:
         for f in archivos(d):
             s = slug(f.stem)
             artista = next((a for k, a in artistas_por_slug.items() if k in s or s in k), None)
-            if "intro" in s and data["intro"] is None:
-                data["intro"] = ref(f)
-            elif artista and not artista["portada"]:
+            if artista and not artista["portada"]:
                 artista["portada"] = ref(f)
+            elif f.suffix.lower() in VID:
+                data["intros"].append(ref(f))   # todos los demás videos rotan en el intro
             else:
                 sueltos.append(f)
-    if data["intro"] is None:
-        vids = [f for f in sueltos if f.suffix.lower() in VID]
-        if vids:
-            data["intro"] = ref(vids[0])
-            sueltos.remove(vids[0])
 
     SALIDA.write_text(
         "/* Generado por generar-portafolio.py — se puede seguir editando desde el panel «Administrar». */\n"
@@ -149,7 +154,7 @@ def main():
                 print(f"     - {a['nombre']}: {len(a['fotos'])} archivos{' + portada' if a['portada'] else ''}")
         else:
             print(f"  {c['nombre']}: {len(c['fotos'])} archivos")
-    print(f"  Intro: {data['intro']['src'] if data['intro'] else '(ninguna)'}")
+    print(f"  Intro: {len(data['intros'])} videos")
     if sueltos:
         print("  Videos sin asignar (renombralos como el artista o agrégalos desde el panel):")
         for f in sueltos:
