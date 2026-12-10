@@ -436,3 +436,81 @@ body.is-ready .intro__word { opacity: 1; }
 
 /* Secciones apagadas desde el panel */
 [data-seccion][hidden] { display: none !important; }
+
+/* ===== Botón pequeño ===== */
+.btn--sm { padding: .55rem 1.1rem; font-size: .82rem; }
+.filters.filters--left { justify-content: flex-start; }
+
+/* ===== Agenda ===== */
+.agenda__list { display: grid; gap: .8rem; }
+.ev { display: grid; grid-template-columns: auto 1fr auto; gap: 1.4rem; align-items: center; padding: 1.1rem 1.3rem; border-radius: 18px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 10%, transparent), transparent 60%), var(--bg-2); border: 1px solid var(--line);
+  transition: transform .3s, border-color .3s; }
+.ev:hover { transform: translateX(6px); border-color: color-mix(in srgb, var(--c) 50%, transparent); }
+.ev__date { width: 74px; text-align: center; border-right: 1px solid var(--line); padding-right: 1.2rem; }
+.ev__date b { display: block; font-size: 2.3rem; font-weight: 800; line-height: 1; color: var(--c); }
+.ev__date span { font-family: var(--mono); font-size: .75rem; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+.ev__tipo { font-family: var(--mono); font-size: .64rem; letter-spacing: .14em; text-transform: uppercase; color: var(--c); }
+.ev__info h3 { font-size: clamp(1.05rem, 2vw, 1.35rem); font-weight: 700; margin: .1rem 0 .2rem; }
+.ev__info p { color: var(--muted); font-size: .88rem; }
+.ev__info .ev__nota { color: #c3c7d4; font-size: .82rem; margin-top: .3rem; }
+.ev__acc { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
+
+/* ===== Blog ===== */
+.posts { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.2rem; }
+.post { display: flex; flex-direction: column; border-radius: 18px; overflow: hidden; background: var(--bg-2); border: 1px solid var(--line); transition: transform .35s, border-color .35s; }
+.post:hover { transform: translateY(-6px); border-color: rgba(240,74,114,.4); }
+.post__media { aspect-ratio: 16/10; overflow: hidden; background: #000; }
+.post__media img, .post__media video { width: 100%; height: 100%; object-fit: cover; transition: transform 1s ease; }
+.post:hover .post__media img, .post:hover .post__media video { transform: scale(1.05); }
+.post__body { padding: 1.1rem 1.2rem 1.3rem; display: flex; flex-direction: column; gap: .45rem; flex: 1; }
+.post__meta { font-family: var(--mono); font-size: .68rem; letter-spacing: .06em; color: var(--muted); display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.post__tipo { display: inline-block; font-family: var(--mono); font-size: .62rem; letter-spacing: .12em; text-transform: uppercase; background: rgba(240,74,114,.16); color: var(--pink); padding: .2rem .55rem; border-radius: 999px; }
+.post h3 { font-size: 1.25rem; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; }
+.post__det { font-size: .85rem; color: #d7dae3; font-weight: 500; }
+.post__res { font-size: .88rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.post__leer { margin-top: auto; padding-top: .4rem; font-size: .82rem; font-weight: 600; color: var(--pink); }
+.post--big { grid-column: 1 / -1; display: grid; grid-template-columns: 1.4fr 1fr; }
+.post--big .post__media { aspect-ratio: auto; min-height: 340px; }
+.post--big h3 { font-size: clamp(1.5rem, 3vw, 2.3rem); }
+.post--big .post__body { padding: 1.8rem; justify-content: center; }
+
+/* ===== Publicación ===== */
+.view__title--post { font-size: clamp(2.2rem, 7vw, 5.5rem); }
+.article__body { display: grid; grid-template-columns: 260px minmax(0, 720px); gap: clamp(1.5rem, 4vw, 3.5rem); margin-bottom: 3rem; }
+.article__ficha { display: grid; gap: .9rem; align-content: start; position: sticky; top: 90px; padding: 1.2rem; border-radius: 16px; background: var(--bg-2); border: 1px solid var(--line); }
+.article__ficha p { font-size: .92rem; }
+.article__ficha small { display: block; font-family: var(--mono); font-size: .62rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.article__marcador { font-size: 1.6rem; color: var(--pink); }
+.article__tags { display: flex; flex-wrap: wrap; gap: .4rem; }
+.article__tags span { font-family: var(--mono); font-size: .7rem; color: #c3c7d4; background: rgba(255,255,255,.06); padding: .2rem .5rem; border-radius: 999px; }
+.article__text p { color: #d4d7e2; font-size: 1.05rem; line-height: 1.8; margin-bottom: 1.2rem; font-weight: 300; }
+.article__text .article__lead { font-size: 1.25rem; color: #fff; font-weight: 500; line-height: 1.55; }
+.article__gal { font-family: var(--mono); font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 1rem; }
+
+/* ===== WhatsApp flotante ===== */
+.wa-float { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 80; display: flex; align-items: center; gap: .55rem; padding: .7rem 1.1rem .7rem .8rem; border-radius: 999px;
+  background: #25d366; color: #fff; font-weight: 600; font-size: .9rem; box-shadow: 0 12px 30px -8px rgba(37,211,102,.6);
+  transform: translateY(140%); transition: transform .6s cubic-bezier(.2,.8,.2,1) 1s, box-shadow .3s; }
+body.is-ready .wa-float { transform: none; }
+.wa-float:hover { box-shadow: 0 16px 40px -8px rgba(37,211,102,.85); }
+.wa-float svg { width: 26px; height: 26px; }
+.wa-float::before { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #25d366; animation: waPulse 2.4s infinite; }
+@keyframes waPulse { 0% { opacity: .8; transform: scale(1); } 100% { opacity: 0; transform: scale(1.35); } }
+
+@media (max-width: 900px) {
+  .ev { grid-template-columns: auto 1fr; }
+  .ev__acc { grid-column: 1 / -1; justify-content: flex-start; }
+  .post--big { grid-template-columns: 1fr; }
+  .post--big .post__media { min-height: 0; aspect-ratio: 16/10; }
+  .article__body { grid-template-columns: 1fr; }
+  .article__ficha { position: static; }
+  .wa-float span { display: none; }
+  .wa-float { padding: .8rem; }
+}
+
+/* ===== Filtros (blog, contabilidad) ===== */
+.filters { display: flex; justify-content: center; flex-wrap: wrap; gap: .5rem; margin-bottom: 2rem; }
+.filter { background: transparent; border: 1px solid var(--line); color: var(--muted); padding: .5rem 1.15rem; border-radius: 999px; font-size: .86rem; font-weight: 500; transition: .2s; }
+.filter:hover { color: #fff; border-color: rgba(255,255,255,.25); }
+.filter.is-active { background: #fff; color: var(--bg); border-color: #fff; }

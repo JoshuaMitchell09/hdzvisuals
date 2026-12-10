@@ -141,6 +141,26 @@ def main():
             else:
                 sueltos.append(f)
 
+    # conservar blog, agenda y secciones si ya existían en portafolio.js
+    if SALIDA.exists():
+        try:
+            txt = SALIDA.read_text(encoding="utf-8")
+            previo = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
+            for clave in ("blog", "eventos", "secciones"):
+                if previo.get(clave):
+                    data[clave] = previo[clave]
+            # conservar nombres, lugares y fechas de artistas escritos a mano
+            viejos = {(c.get("id"), a.get("id")): a for c in previo.get("categorias", []) for a in c.get("artistas", []) or []}
+            for c in data["categorias"]:
+                for a in c.get("artistas", []) or []:
+                    v = viejos.get((c["id"], a["id"]))
+                    if v:
+                        for k in ("nombre", "lugar", "fecha"):
+                            if v.get(k):
+                                a[k] = v[k]
+        except Exception as e:
+            print("  (no se pudo leer el portafolio.js anterior para conservar blog/agenda:", e, ")")
+
     SALIDA.write_text(
         "/* Generado por generar-portafolio.py — se puede seguir editando desde el panel «Administrar». */\n"
         "window.PORTAFOLIO = " + json.dumps(data, ensure_ascii=False, indent=2) + ";\n",

@@ -17,7 +17,7 @@ const ADMIN_PIN = "hdz2026";
   const UPLOAD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>';
 
   let data = null;
-  let sel = { tipo: "intro" }; // {tipo:'intro'} | {tipo:'cat', id} | {tipo:'artista', cat, id}
+  let sel = { tipo: "dashboard" }; // {tipo:"dashboard"|"blog"|"agenda"|"conta"|"intro"|"secciones"|"cat"|"artista", …}
 
   /* ---------- Toast ---------- */
   const toast = document.createElement("div");
@@ -193,6 +193,13 @@ const ADMIN_PIN = "hdz2026";
     $$("[data-del]", cont).forEach((b) => b.addEventListener("click", () => onDelete(refs[+b.dataset.del], +b.dataset.del)));
   }
 
+  /* ---------- Contexto para las pantallas de Gestión (admin-gestion.js) ---------- */
+  const ctx = () => ({
+    data, $, $$, esc, avisar, guardar, subir, zonaDrop, drop, thumbs, miniatura, soltarRef, idUnico, cerrar,
+    ir: (s) => { sel = s; pintar(); root.querySelector("#content")?.scrollTo(0, 0); },
+    sel: (s) => { sel = s; },
+  });
+
   /* ---------- Pintar panel ---------- */
   function pintar() {
     data = H.data;
@@ -207,6 +214,9 @@ const ADMIN_PIN = "hdz2026";
         <aside class="adm__side">
           <div class="adm__brand"><img src="assets/img/logo-icono.png" alt="" /><div>HDZVisuals<small>ADMINISTRACIÓN</small></div></div>
           <nav class="adm__nav">
+            <p class="adm__group">Gestión</p>
+            ${[["dashboard", "📊 Dashboard", ""], ["blog", "📝 Blog", (data.blog || []).length], ["agenda", "📅 Agenda", (data.eventos || []).filter((e) => e.fecha >= new Date().toISOString().slice(0, 10)).length], ["conta", "💰 Contabilidad", "🔒"]]
+              .map(([k, t, n]) => `<button class="adm__item ${sel.tipo === k ? "is-on" : ""}" data-pag="${k}">${t}${n !== "" ? ` <em>${n}</em>` : ""}</button>`).join("")}
             <p class="adm__group">Inicio</p>
             <button class="adm__item ${sel.tipo === "intro" ? "is-on" : ""}" data-go="intro">🎬 Videos de intro <em>${(data.intros || []).length || (data.intro ? 1 : 0)}</em></button>
             <button class="adm__item ${sel.tipo === "secciones" ? "is-on" : ""}" data-sec>⚙️ Secciones del sitio</button>
@@ -237,6 +247,7 @@ const ADMIN_PIN = "hdz2026";
     $("#cerrarAdm").addEventListener("click", cerrar);
     $$("[data-go]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "intro" }; pintar(); }));
     $$("[data-sec]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "secciones" }; pintar(); }));
+    $$("[data-pag]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: b.dataset.pag }; pintar(); }));
     $$("[data-cat]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "cat", id: b.dataset.cat }; pintar(); }));
     $("#addCat").addEventListener("click", nuevaCategoria);
     $("#exportar")?.addEventListener("click", exportar);
@@ -245,7 +256,9 @@ const ADMIN_PIN = "hdz2026";
     $("#respaldo")?.addEventListener("click", respaldo);
     $("#salir")?.addEventListener("click", async () => { await H.auth.salir(); usuario = null; cerrar(); avisar("Sesión cerrada"); });
     if (sb) H.localGuardado().then((l) => { if (l && $("#migrar")) { $("#migrar").hidden = false; $("#migrar").onclick = () => migrar(l); } });
-    if (sel.tipo === "secciones") pSecciones();
+    const pag = (H.adminPaginas || {})[sel.tipo];
+    if (pag) pag(ctx(), sel);
+    else if (sel.tipo === "secciones") pSecciones();
     else if (sel.tipo === "intro") pIntro();
     else if (sel.tipo === "cat") pCategoria(cat(sel.id));
     else pArtista(cat(sel.cat), cat(sel.cat).artistas.find((a) => a.id === sel.id));

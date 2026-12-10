@@ -54,6 +54,8 @@ window.HDZ = window.HDZ || {};
     version: 1,
     intro: null,
     intros: [],
+    blog: [],
+    eventos: [],
     categorias: [
       { id: "conciertos", nombre: "Conciertos", tipo: "artistas", descripcion: "Artistas nacionales e internacionales desde el foso.", portada: null, artistas: [] },
       { id: "deportes", nombre: "Deportes", tipo: "general", descripcion: "Velocidad, esfuerzo y emoción en cada jugada.", portada: null, fotos: [] },
@@ -130,7 +132,7 @@ window.HDZ = window.HDZ || {};
     H.origen = "local";
   };
   H.descartarLocal = async () => {
-    await idb.clear("estado");
+    await idb.del("estado", "portafolio"); // la contabilidad se conserva
     await idb.clear("media");
   };
 
@@ -142,6 +144,7 @@ window.HDZ = window.HDZ || {};
     const add = (r) => r && refs.push(r);
     add(data.intro);
     (data.intros || []).forEach(add);
+    for (const b of data.blog || []) { add(b.portada); (b.fotos || []).forEach(add); }
     for (const c of data.categorias) {
       add(c.portada);
       (c.fotos || []).forEach(add);
@@ -202,6 +205,30 @@ window.HDZ = window.HDZ || {};
     const u = urls.get(ref.id);
     if (u) URL.revokeObjectURL(u);
     urls.delete(ref.id);
+  };
+
+  /* ---------- Contabilidad (PRIVADA: nunca se publica) ---------- */
+  // Modo local: se guarda solo en este navegador (IndexedDB, clave aparte).
+  // Modo Supabase: tabla «contabilidad» que solo el administrador puede leer.
+  H.conta = {
+    async cargar() {
+      if (H.modo === "supabase") {
+        const sb = await H.sb();
+        const { data, error } = await sb.from("contabilidad").select("data").eq("id", 1).maybeSingle();
+        if (error) throw new Error(error.message);
+        return (data && data.data) || { movimientos: [] };
+      }
+      return (await idb.get("estado", "contabilidad")) || { movimientos: [] };
+    },
+    async guardar(c) {
+      if (H.modo === "supabase") {
+        const sb = await H.sb();
+        const { error } = await sb.from("contabilidad").upsert({ id: 1, data: c, updated_at: new Date().toISOString() });
+        if (error) throw new Error(error.message);
+        return;
+      }
+      await idb.put("estado", "contabilidad", c);
+    },
   };
 
   /* ---------- Exportar como ZIP (sin librerías) ---------- */

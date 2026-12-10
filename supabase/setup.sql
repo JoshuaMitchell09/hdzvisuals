@@ -72,3 +72,25 @@ create policy "portafolio: admin actualiza" on storage.objects
 drop policy if exists "portafolio: admin borra" on storage.objects;
 create policy "portafolio: admin borra" on storage.objects
   for delete to authenticated using (bucket_id = 'portafolio' and public.es_admin());
+
+-- 4) Contabilidad PRIVADA: solo el administrador puede leerla o editarla
+create table if not exists public.contabilidad (
+  id int primary key,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.contabilidad enable row level security;
+revoke all on public.contabilidad from anon;
+grant select, insert, update on public.contabilidad to authenticated;
+
+drop policy if exists "contabilidad: solo admin lee" on public.contabilidad;
+create policy "contabilidad: solo admin lee" on public.contabilidad
+  for select to authenticated using (public.es_admin());
+
+drop policy if exists "contabilidad: solo admin inserta" on public.contabilidad;
+create policy "contabilidad: solo admin inserta" on public.contabilidad
+  for insert to authenticated with check (public.es_admin());
+
+drop policy if exists "contabilidad: solo admin edita" on public.contabilidad;
+create policy "contabilidad: solo admin edita" on public.contabilidad
+  for update to authenticated using (public.es_admin()) with check (public.es_admin());

@@ -45,11 +45,20 @@ y corré:
 python3 generar-portafolio.py --reducir
 ```
 
+## Gestión (dentro del panel)
+
+- **Dashboard**: ganancias del mes y del año, por cobrar, próximo evento, gráfico de ingresos y accesos rápidos.
+- **Blog**: crónicas de conciertos y partidos (título, descripción, crónica, datos del evento, portada, fotos, etiquetas). Borrador o publicado.
+- **Agenda**: próximos eventos; los pasados desaparecen solos de la página. Botón «₡ Cobro» para registrarlo en contabilidad.
+- **Contabilidad (privada)**: ingresos, gastos, ganancia neta y pagos pendientes por evento; exportar a Excel (CSV) y respaldo.
+  Nunca se publica ni entra en el zip. Sin Supabase vive solo en ese navegador: descargá un respaldo seguido.
+- Blog, Agenda y el botón de WhatsApp vienen **apagados**: se activan en «Secciones del sitio».
+
 ## Personalizar
 
 - **Foto de perfil:** `assets/img/perfil.jpg`.
 - **Instagram, WhatsApp y correo:** `index.html`, sección `#contacto`.
-- **Número de WhatsApp del formulario:** constante `WHATSAPP` en `assets/js/main.js`.
+- **Número de WhatsApp:** `WHATSAPP` en `assets/js/config.js` (hoy 6041 2361 → `50660412361`).
 - **Cifras de "Sobre mí":** atributos `data-count` en `index.html`.
 - **Colores de marca:** variables al inicio de `assets/css/styles.css`.
 

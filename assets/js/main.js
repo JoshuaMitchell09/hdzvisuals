@@ -7,6 +7,7 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let data = null;
+  H.WHATSAPP = (window.HDZ_CONFIG || {}).WHATSAPP || "50660412361";
 
   /* ---------- Ayudas de medios ---------- */
   // Intenta reproducir; si el navegador lo bloquea (ahorro de batería, etc.), reintenta al primer toque o scroll
@@ -440,6 +441,17 @@
   }
   function router() {
     if (!data) return;
+    const mb = location.hash.match(/^#\/blog\/([^/]+)/);
+    if (mb) {
+      const post = publicados().find((b) => b.id === decodeURIComponent(mb[1]));
+      if (!post) { location.hash = "#blog"; return; }
+      vistaPost(post);
+      viewBack.querySelector("span").textContent = "Blog";
+      viewBack.onclick = () => (location.hash = "#blog");
+      abrirVista();
+      view.scrollTop = 0;
+      return;
+    }
     const m = location.hash.match(/^#\/c\/([^/]+)(?:\/([^/]+))?/);
     if (!m) { if (view.classList.contains("is-open")) cerrarVista(); return; }
     const cat = data.categorias.find((c) => c.id === decodeURIComponent(m[1]));
@@ -462,8 +474,9 @@
   $("#viewClose").addEventListener("click", () => (location.hash = "#portafolio"));
   window.addEventListener("hashchange", () => {
     router();
-    if (location.hash === "#portafolio" && !view.classList.contains("is-open")) {
-      requestAnimationFrame(() => $("#portafolio").scrollIntoView({ behavior: "instant" }));
+    const destino = { "#portafolio": "#portafolio", "#blog": "#blog" }[location.hash];
+    if (destino && !view.classList.contains("is-open")) {
+      requestAnimationFrame(() => $(destino).scrollIntoView({ behavior: "instant" }));
     }
   });
 
@@ -663,7 +676,7 @@
   }));
   $$("[data-count]").forEach((el) => countIo.observe(el));
 
-  const WHATSAPP = "50600000000"; // TODO: tu número con código de país (506)
+  const WHATSAPP = H.WHATSAPP;
   $("#contactForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const d = new FormData(e.target);
@@ -675,6 +688,147 @@
   $("#year").textContent = new Date().getFullYear();
 
   /* =========================================================
+   * Agenda de próximos eventos
+   * ========================================================= */
+  const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  const hoyISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const TIPOS_EV = { concierto: "Concierto", futbol: "Fútbol", deporte: "Deporte", retrato: "Sesión", actividad: "Actividad", otro: "Evento" };
+  const proximos = () =>
+    (data?.eventos || []).filter((e) => e.publico !== false && e.fecha && e.fecha >= hoyISO())
+      .sort((a, b) => (a.fecha + (a.hora || "")).localeCompare(b.fecha + (b.hora || "")));
+  function fechaLarga(iso) {
+    if (!iso) return "";
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("es-CR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  }
+  function ics(e) {
+    const f = e.fecha.replace(/-/g, "");
+    const [hh, mm] = (e.hora || "20:00").split(":");
+    const ini = `${f}T${hh}${mm}00`;
+    const finH = String((+hh + 3) % 24).padStart(2, "0");
+    const lim = (t) => String(t || "").replace(/[,;\\]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
+    const txt = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//HDZVisuals//Agenda//ES", "BEGIN:VEVENT",
+      `UID:${e.id}@hdzvisuals`, `DTSTART;TZID=America/Costa_Rica:${ini}`, `DTEND;TZID=America/Costa_Rica:${f}T${finH}${mm}00`,
+      `SUMMARY:${lim(e.nombre)}`, `LOCATION:${lim([e.lugar, e.ciudad].filter(Boolean).join(", "))}`,
+      `DESCRIPTION:${lim(e.nota || "")}`, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    return URL.createObjectURL(new Blob([txt], { type: "text/calendar" }));
+  }
+  function renderAgenda() {
+    const cont = $("#agendaList");
+    if (!cont) return;
+    const lista = proximos();
+    cont.innerHTML = "";
+    lista.forEach((e, i) => {
+      const [, m, d] = e.fecha.split("-").map(Number);
+      const art = document.createElement("article");
+      art.className = "ev";
+      art.style.setProperty("--c", COLORES[i % COLORES.length]);
+      const enlace = /^https?:\/\//i.test(e.enlace || "") ? e.enlace : "";
+      art.innerHTML = `
+        <div class="ev__date"><b>${d}</b><span>${MESES[m - 1]}</span></div>
+        <div class="ev__info">
+          <span class="ev__tipo">${esc(TIPOS_EV[e.tipo] || "Evento")}</span>
+          <h3>${esc(e.nombre)}</h3>
+          <p>${esc([e.lugar, e.ciudad].filter(Boolean).join(" · "))}${e.hora ? ` · ${esc(e.hora)}` : ""}</p>
+          ${e.nota ? `<p class="ev__nota">${esc(e.nota)}</p>` : ""}
+        </div>
+        <div class="ev__acc">
+          ${enlace ? `<a class="btn btn--sm" href="${esc(enlace)}" target="_blank" rel="noopener">Entradas</a>` : ""}
+          <a class="btn btn--sm btn--ghost" download="${esc(H.slug(e.nombre))}.ics">+ Calendario</a>
+        </div>`;
+      art.querySelector("[download]").addEventListener("click", function () { this.href = ics(e); });
+      cont.appendChild(art);
+    });
+  }
+
+  /* =========================================================
+   * Blog
+   * ========================================================= */
+  const TIPOS_POST = { concierto: "Concierto", futbol: "Fútbol", otro: "Otro" };
+  let filtroBlog = "todos";
+  const publicados = () =>
+    (data?.blog || []).filter((b) => b.publicado)
+      .sort((a, b) => (b.destacado ? 1 : 0) - (a.destacado ? 1 : 0) || (b.fecha || b.creado || "").localeCompare(a.fecha || a.creado || ""));
+  const detalleEvento = (b) => {
+    if (b.tipo === "futbol") {
+      const eq = [b.local, b.visitante].filter(Boolean).join(" vs ");
+      return [eq, b.marcador ? `Marcador ${b.marcador}` : "", b.competicion].filter(Boolean);
+    }
+    if (b.tipo === "concierto") return [b.artista, b.gira].filter(Boolean);
+    return [b.protagonista].filter(Boolean);
+  };
+  function renderBlog() {
+    const cont = $("#posts"), filtros = $("#blogFiltros");
+    if (!cont) return;
+    const todos = publicados();
+    const tipos = ["todos", ...Object.keys(TIPOS_POST).filter((t) => todos.some((b) => b.tipo === t))];
+    if (!tipos.includes(filtroBlog)) filtroBlog = "todos";
+    filtros.innerHTML = tipos.length > 2 ? tipos.map((t) => `<button class="filter ${t === filtroBlog ? "is-active" : ""}" data-f="${t}">${t === "todos" ? "Todos" : TIPOS_POST[t]}</button>`).join("") : "";
+    $$("[data-f]", filtros).forEach((b) => b.addEventListener("click", () => { filtroBlog = b.dataset.f; renderBlog(); }));
+    cont.innerHTML = "";
+    todos.filter((b) => filtroBlog === "todos" || b.tipo === filtroBlog).forEach((b, i) => {
+      const a = document.createElement("a");
+      a.className = "post" + (b.destacado && i === 0 && filtroBlog === "todos" ? " post--big" : "");
+      a.href = `#/blog/${encodeURIComponent(b.id)}`;
+      a.dataset.cursor = "";
+      const media = document.createElement("div");
+      media.className = "post__media";
+      const el = medio(b.portada || (b.fotos || [])[0], { fondo: i * 3 + 11, w: 800, h: 600 });
+      if (el.tagName === "VIDEO") { a.addEventListener("mouseenter", () => reproducir(el)); a.addEventListener("mouseleave", () => el.pause()); }
+      media.appendChild(el);
+      a.appendChild(media);
+      a.insertAdjacentHTML("beforeend", `
+        <div class="post__body">
+          <p class="post__meta"><span class="post__tipo">${esc(TIPOS_POST[b.tipo] || "Blog")}</span>${b.fecha ? esc(fechaLarga(b.fecha)) : ""}</p>
+          <h3>${esc(b.titulo)}</h3>
+          ${detalleEvento(b).length ? `<p class="post__det">${esc(detalleEvento(b).join(" · "))}</p>` : ""}
+          ${b.resumen ? `<p class="post__res">${esc(b.resumen)}</p>` : ""}
+          <span class="post__leer">Leer crónica →</span>
+        </div>`);
+      a.addEventListener("click", (e) => origen(e));
+      cont.appendChild(a);
+    });
+  }
+  function vistaPost(b) {
+    const fotos = b.fotos || [];
+    const det = detalleEvento(b);
+    const parrafos = String(b.contenido || "").split(/\n{2,}|\r\n\r\n/).map((t) => t.trim()).filter(Boolean);
+    const wa = `https://wa.me/?text=${encodeURIComponent(`${b.titulo} — HDZVisuals ${location.origin && location.origin !== "null" ? location.href : ""}`)}`;
+    viewBody.innerHTML = `
+      <article class="article">
+        <div class="artist__hero" id="postHero">
+          <div class="artist__info">
+            <p class="artist__meta"><span class="post__tipo">${esc(TIPOS_POST[b.tipo] || "Blog")}</span> ${esc(fechaLarga(b.fecha))}</p>
+            <h2 class="view__title view__title--post">${esc(b.titulo)}</h2>
+            ${det.length ? `<p class="artist__meta">${esc(det.join(" · "))}</p>` : ""}
+          </div>
+        </div>
+        <div class="article__body">
+          <aside class="article__ficha">
+            ${b.lugar ? `<p><small>Lugar</small>${esc(b.lugar)}</p>` : ""}
+            ${b.fecha ? `<p><small>Fecha</small>${esc(fechaLarga(b.fecha))}</p>` : ""}
+            ${b.tipo === "concierto" && b.artista ? `<p><small>Artista</small>${esc(b.artista)}</p>` : ""}
+            ${b.tipo === "concierto" && b.gira ? `<p><small>Gira</small>${esc(b.gira)}</p>` : ""}
+            ${b.tipo === "concierto" && b.teloneros ? `<p><small>Teloneros</small>${esc(b.teloneros)}</p>` : ""}
+            ${b.tipo === "futbol" && (b.local || b.visitante) ? `<p><small>Partido</small>${esc([b.local, b.visitante].filter(Boolean).join(" vs "))}</p>` : ""}
+            ${b.tipo === "futbol" && b.marcador ? `<p><small>Marcador</small><b class="article__marcador">${esc(b.marcador)}</b></p>` : ""}
+            ${b.tipo === "futbol" && b.competicion ? `<p><small>Competición</small>${esc(b.competicion)}</p>` : ""}
+            ${b.productora ? `<p><small>${b.tipo === "futbol" ? "Organiza" : "Productora"}</small>${esc(b.productora)}</p>` : ""}
+            ${(b.etiquetas || []).length ? `<p class="article__tags">${b.etiquetas.map((t) => `<span>#${esc(t)}</span>`).join("")}</p>` : ""}
+            <a class="btn btn--sm btn--ghost" href="${wa}" target="_blank" rel="noopener">Compartir por WhatsApp</a>
+          </aside>
+          <div class="article__text">
+            ${b.resumen ? `<p class="article__lead">${esc(b.resumen)}</p>` : ""}
+            ${parrafos.map((t) => `<p>${esc(t).replace(/\n/g, "<br>")}</p>`).join("")}
+          </div>
+        </div>
+        ${fotos.length ? `<h3 class="article__gal">Galería · ${fotos.length} ${fotos.length === 1 ? "archivo" : "archivos"}</h3><div class="grid" id="grid"></div>` : ""}
+      </article>`;
+    $("#postHero", viewBody).prepend(medio(b.portada || fotos[0], { fondo: 11, w: 1600, h: 900, autoplay: true, lazy: false }));
+    if (fotos.length) rejilla(fotos.map((f) => ({ ref: f, titulo: b.titulo })));
+  }
+
+  /* =========================================================
    * Secciones activables (se cambian desde el panel oculto)
    * ========================================================= */
   H.SECCIONES = [
@@ -683,6 +837,9 @@
     ["sobreMi", "Sobre mí"],
     ["servicios", "Servicios"],
     ["contacto", "Contacto + botón «Cotizar»"],
+    ["agenda", "Agenda de próximos eventos (se oculta sola si no hay eventos)"],
+    ["blog", "Blog (se oculta solo si no hay publicaciones)"],
+    ["whatsapp", "Botón flotante de WhatsApp"],
   ];
   H.secciones = (d) => {
     const s = {};
@@ -691,7 +848,8 @@
   };
   function aplicarSecciones() {
     const s = H.secciones(data);
-    $$("[data-seccion]").forEach((el) => (el.hidden = !s[el.dataset.seccion]));
+    const hay = { agenda: proximos().length > 0, blog: publicados().length > 0 };
+    $$("[data-seccion]").forEach((el) => (el.hidden = !s[el.dataset.seccion] || (el.dataset.siHay && !hay[el.dataset.siHay])));
   }
 
   /* =========================================================
@@ -707,6 +865,8 @@
     renderServicios();
     renderCollage();
     renderTipos();
+    renderAgenda();
+    renderBlog();
     dibujarHilo();
     onScroll();
     if (view.classList.contains("is-open")) router();
