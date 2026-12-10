@@ -675,10 +675,31 @@
   $("#year").textContent = new Date().getFullYear();
 
   /* =========================================================
+   * Secciones activables (se cambian desde el panel oculto)
+   * ========================================================= */
+  H.SECCIONES = [
+    ["manifiesto", "Frase «HDZVisuals es el espacio…»"],
+    ["momentos", "Momentos (polaroids)"],
+    ["sobreMi", "Sobre mí"],
+    ["servicios", "Servicios"],
+    ["contacto", "Contacto + botón «Cotizar»"],
+  ];
+  H.secciones = (d) => {
+    const s = {};
+    H.SECCIONES.forEach(([k]) => (s[k] = true));
+    return Object.assign(s, window.HDZ_SECCIONES || {}, (d && d.secciones) || {});
+  };
+  function aplicarSecciones() {
+    const s = H.secciones(data);
+    $$("[data-seccion]").forEach((el) => (el.hidden = !s[el.dataset.seccion]));
+  }
+
+  /* =========================================================
    * Render general (también lo llama el panel de administración)
    * ========================================================= */
   H.render = (nuevo) => {
     if (nuevo) data = nuevo;
+    aplicarSecciones();
     renderIntro();
     renderMarquee();
     renderPaneles();

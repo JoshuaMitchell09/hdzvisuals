@@ -6,12 +6,13 @@ Es una página estática (HTML + CSS + JS), sin dependencias ni servicios extern
 ## Agregar fotos desde la misma página (panel «Administrar»)
 
 1. Abrí `index.html` en **Chrome** (doble clic o desde tu hosting).
-2. Abajo de todo, tocá **Administrar** (o agregá `#admin` a la dirección). PIN inicial: `hdz2026`
+2. Acceso oculto: tocá **5 veces seguidas el logo del pie de página** (o agregá `#admin` a la dirección). PIN inicial: `hdz2026`
    (cambialo en `assets/js/admin.js`, constante `ADMIN_PIN`).
 3. En el panel podés:
    - **Videos de intro**: uno o varios videos que rotan dentro del visor circular al entrar (con efecto de enfoque).
    - **Conciertos**: crear cada **artista** (nombre, lugar, fecha, portada en foto o video) y subir su galería.
    - **Deportes, Retratos, Actividades**: subir fotos y videos directamente.
+   - **Secciones del sitio**: prender o apagar Frase, Momentos, Sobre mí, Servicios y Contacto/Cotizar.
    - **Nueva categoría** / **Eliminar categoría**, cambiar nombre, descripción y orden.
    - Marcar la portada de cualquier categoría o artista con ★.
 4. Todo se guarda en tu navegador al instante (las fotos grandes se optimizan solas).

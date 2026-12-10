@@ -43,10 +43,10 @@
     </a>
     <nav class="nav__links" id="navLinks">
       <a href="#portafolio">Portafolio</a>
-      <a href="#momentos">Momentos</a>
-      <a href="#sobre-mi">Sobre mí</a>
-      <a href="#servicios">Servicios</a>
-      <a href="#contacto" class="nav__cta">Cotizar</a>
+      <a href="#momentos" data-seccion="momentos">Momentos</a>
+      <a href="#sobre-mi" data-seccion="sobreMi">Sobre mí</a>
+      <a href="#servicios" data-seccion="servicios">Servicios</a>
+      <a href="#contacto" class="nav__cta" data-seccion="contacto">Cotizar</a>
     </nav>
     <button class="nav__toggle" id="navToggle" aria-label="Abrir menú" aria-expanded="false">
       <span></span><span></span>
@@ -100,7 +100,7 @@
   </section>
 
   <!-- ============ MANIFIESTO ============ -->
-  <section class="manifesto" id="manifesto">
+  <section class="manifesto" id="manifesto" data-seccion="manifiesto">
     <div class="manifesto__sticky">
       <p class="manifesto__label">— Narrando historias a través del lente</p>
       <p class="manifesto__text" id="manifestoText">HDZVisuals es el espacio donde el momento se vuelve imagen. Un show, un gol, una mirada: todo pasa en segundos. Yo estoy ahí para que se quede para siempre.</p>
@@ -108,7 +108,7 @@
   </section>
 
   <!-- ============ MOMENTOS: polaroids que se pueden arrastrar ============ -->
-  <section class="momentos" id="momentos">
+  <section class="momentos" id="momentos" data-seccion="momentos">
     <div class="section__head">
       <p class="eyebrow">Momentos</p>
       <h2>Sobre la mesa</h2>
@@ -118,7 +118,7 @@
   </section>
 
   <!-- ============ SOBRE MÍ ============ -->
-  <section class="section about" id="sobre-mi">
+  <section class="section about" id="sobre-mi" data-seccion="sobreMi">
     <div class="about__media">
       <!-- Cambiá esta imagen por una foto tuya: assets/img/perfil.jpg -->
       <div class="about__photo">
@@ -143,7 +143,7 @@
   </section>
 
   <!-- ============ SERVICIOS: fotos colgadas del hilo ============ -->
-  <section class="services" id="servicios">
+  <section class="services" id="servicios" data-seccion="servicios">
     <div class="section__head">
       <p class="eyebrow">Servicios</p>
       <h2>¿Qué puedo hacer por vos?</h2>
@@ -173,7 +173,7 @@
   </section>
 
   <!-- ============ CONTACTO ============ -->
-  <section class="contact" id="contacto">
+  <section class="contact" id="contacto" data-seccion="contacto">
     <div class="collage" aria-hidden="true"><div class="collage__track" id="collageTrack"></div></div>
     <div class="contact__inner">
       <p class="contact__kicker">¿Tenés un show, partido o sesión próximamente?</p>
@@ -211,9 +211,9 @@
 
   <!-- ============ FOOTER ============ -->
   <footer class="footer">
-    <img src="assets/img/logo-blanco.png" alt="HDZVisuals — Narrando historias a través del lente" class="footer__logo" />
+    <img src="assets/img/logo-blanco.png" alt="HDZVisuals — Narrando historias a través del lente" class="footer__logo" id="footerLogo" />
     <p>Narrando historias a través del lente · Costa Rica 🇨🇷</p>
-    <p class="footer__copy">© <span id="year"></span> HDZVisuals. Todas las fotos son propiedad del autor. · <a href="#admin" class="footer__admin">Administrar</a></p>
+    <p class="footer__copy">© <span id="year"></span> HDZVisuals. Todas las fotos son propiedad del autor.</p>
   </footer>
 
   <!-- ============ VISTA DE CATEGORÍA / ARTISTA (dentro de la misma página) ============ -->
@@ -243,6 +243,7 @@
   <!-- Portafolio publicado (lo genera el panel o generar-portafolio.py). Si no existe, se ignora. -->
   <script src="assets/portafolio.js"></script>
   <script src="assets/js/config.js"></script>
+  <script src="assets/js/secciones.js"></script>
   <script src="assets/js/store.js"></script>
   <script src="assets/js/demo.js"></script>
   <script src="assets/js/main.js"></script>

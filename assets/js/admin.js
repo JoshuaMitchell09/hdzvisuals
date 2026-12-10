@@ -80,6 +80,17 @@ const ADMIN_PIN = "hdz2026";
   function revisarHash() { if (location.hash === "#admin") abrir(); }
   window.addEventListener("hashchange", revisarHash);
   document.addEventListener("hdz:listo", revisarHash);
+  // Acceso oculto: tocar 5 veces seguidas el logo del pie de página
+  (() => {
+    const logo = document.getElementById("footerLogo");
+    if (!logo) return;
+    let toques = [];
+    logo.addEventListener("click", () => {
+      const ahora = Date.now();
+      toques = toques.filter((t) => ahora - t < 3000).concat(ahora);
+      if (toques.length >= 5) { toques = []; location.hash = "#admin"; revisarHash(); }
+    });
+  })();
   if (H.data) setTimeout(revisarHash, 0);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && root.classList.contains("is-open")) cerrar();
@@ -198,6 +209,7 @@ const ADMIN_PIN = "hdz2026";
           <nav class="adm__nav">
             <p class="adm__group">Inicio</p>
             <button class="adm__item ${sel.tipo === "intro" ? "is-on" : ""}" data-go="intro">🎬 Videos de intro <em>${(data.intros || []).length || (data.intro ? 1 : 0)}</em></button>
+            <button class="adm__item ${sel.tipo === "secciones" ? "is-on" : ""}" data-sec>⚙️ Secciones del sitio</button>
             <p class="adm__group">Categorías</p>
             ${data.categorias.map((c, i) => `
               <button class="adm__item ${(sel.id === c.id && sel.tipo === "cat") || sel.cat === c.id ? "is-on" : ""}" data-cat="${esc(c.id)}">
@@ -224,6 +236,7 @@ const ADMIN_PIN = "hdz2026";
       </div>`;
     $("#cerrarAdm").addEventListener("click", cerrar);
     $$("[data-go]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "intro" }; pintar(); }));
+    $$("[data-sec]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "secciones" }; pintar(); }));
     $$("[data-cat]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "cat", id: b.dataset.cat }; pintar(); }));
     $("#addCat").addEventListener("click", nuevaCategoria);
     $("#exportar")?.addEventListener("click", exportar);
@@ -232,10 +245,40 @@ const ADMIN_PIN = "hdz2026";
     $("#respaldo")?.addEventListener("click", respaldo);
     $("#salir")?.addEventListener("click", async () => { await H.auth.salir(); usuario = null; cerrar(); avisar("Sesión cerrada"); });
     if (sb) H.localGuardado().then((l) => { if (l && $("#migrar")) { $("#migrar").hidden = false; $("#migrar").onclick = () => migrar(l); } });
-    if (sel.tipo === "intro") pIntro();
+    if (sel.tipo === "secciones") pSecciones();
+    else if (sel.tipo === "intro") pIntro();
     else if (sel.tipo === "cat") pCategoria(cat(sel.id));
     else pArtista(cat(sel.cat), cat(sel.cat).artistas.find((a) => a.id === sel.id));
     $$("video", root).forEach((v) => { v.addEventListener("mouseenter", () => v.play().catch(() => {})); v.addEventListener("mouseleave", () => v.pause()); });
+  }
+
+  /* ---------- Secciones del sitio ---------- */
+  function pSecciones() {
+    const actual = H.secciones(data);
+    $("#crumbs").innerHTML = `<p class="adm__crumbs">Configuración</p><h2>Secciones del sitio</h2>`;
+    $("#content").innerHTML = `
+      <div class="adm__card">
+        <h3>Qué partes de la página se muestran</h3>
+        <p class="help">El inicio y el portafolio siempre están visibles. Apagá o prendé el resto cuando quieras.</p>
+        <div class="toggles">
+          ${H.SECCIONES.map(([k, nombre]) => `
+            <label class="toggle">
+              <input type="checkbox" data-k="${k}" ${actual[k] ? "checked" : ""} />
+              <span class="toggle__sw"></span>
+              <span class="toggle__txt">${esc(nombre)}<small>${actual[k] ? "Visible" : "Oculta"}</small></span>
+            </label>`).join("")}
+        </div>
+        ${H.modo === "supabase" ? "" : '<p class="help" style="margin:1rem 0 0">Sin Supabase, el cambio se ve al instante en este navegador. Para que lo vean todos, usá «Descargar para publicar».</p>'}
+      </div>
+      <div class="adm__card">
+        <h3>¿Cómo vuelvo a entrar a este panel?</h3>
+        <p class="help" style="margin:0">Tocá <b>5 veces seguidas el logo de HDZVisuals del pie de página</b> (abajo de todo), o agregá <b>#admin</b> al final de la dirección. No hay ningún botón visible.</p>
+      </div>`;
+    $$("[data-k]").forEach((c) => c.addEventListener("change", () => {
+      data.secciones = H.secciones(data);
+      data.secciones[c.dataset.k] = c.checked;
+      guardar(c.checked ? "Sección visible" : "Sección oculta");
+    }));
   }
 
   /* ---------- Intro ---------- */
