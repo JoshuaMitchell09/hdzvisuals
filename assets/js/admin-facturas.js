@@ -1,0 +1,520 @@
+/*
+ * HDZVisuals — Facturas proforma y cotizaciones (PRIVADO).
+ * Genera documentos de cobro con la marca, listos para PDF/imprimir y WhatsApp.
+ * No reemplaza la factura electrónica de Hacienda: hay un campo para anotar su número.
+ */
+(() => {
+  const H = window.HDZ;
+  const G = () => H._gestion;
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const TIPOS = { factura: "Factura", cotizacion: "Cotización" };
+  const ESTADOS = { borrador: "Borrador", enviada: "Emitida · sin pagar", pagada: "Pagada", anulada: "Anulada" };
+  const ESTADOS_COT = { borrador: "Borrador", enviada: "Enviada", aceptada: "Aceptada", rechazada: "Rechazada" };
+  const MONEDAS = { CRC: { simbolo: "₡", fmt: new Intl.NumberFormat("es-CR", { style: "currency", currency: "CRC", maximumFractionDigits: 0 }) },
+    USD: { simbolo: "$", fmt: new Intl.NumberFormat("es-CR", { style: "currency", currency: "USD", minimumFractionDigits: 2 }) } };
+  const plata = (n, m = "CRC") => (MONEDAS[m] || MONEDAS.CRC).fmt.format(+n || 0);
+  const SERVICIOS = ["Cobertura fotográfica de concierto", "Cobertura de partido de fútbol", "Sesión de retratos", "Cobertura de evento / actividad",
+    "Edición de fotografías (por foto)", "Video / reel para redes", "Entrega exprés (24 h)", "Transporte / viáticos"];
+
+  /* ---------- Datos ---------- */
+  let fd = null;
+  const BASE = () => ({
+    emisor: { nombreComercial: "HDZVisuals", nombre: "", cedula: "", telefono: "6041 2361", correo: "", direccion: "Costa Rica",
+      sinpe: "6041 2361", iban: "", banco: "", titulo: "Factura proforma",
+      notaPie: "¡Gracias por confiar en HDZVisuals!",
+      notaLegal: "Documento de cobro. No sustituye el comprobante electrónico emitido ante el Ministerio de Hacienda." },
+    siguiente: { factura: 1, cotizacion: 1 },
+    clientes: [],
+    docs: [],
+  });
+  async function cargar() {
+    if (!fd) {
+      try { fd = (await H.facturasDB.cargar()) || BASE(); } catch (e) { console.error(e); fd = BASE(); fd.error = e.message; }
+      const b = BASE();
+      fd.emisor = { ...b.emisor, ...(fd.emisor || {}) };
+      fd.siguiente = { ...b.siguiente, ...(fd.siguiente || {}) };
+      fd.clientes = fd.clientes || [];
+      fd.docs = fd.docs || [];
+    }
+    return fd;
+  }
+  async function guardar(ctx, msg) {
+    try { const { error, ...limpio } = fd; await H.facturasDB.guardar(limpio); if (msg) ctx.avisar(msg); }
+    catch (e) { alert("No se pudieron guardar las facturas: " + e.message); }
+  }
+  const total = (d) => {
+    const sub = (d.lineas || []).reduce((s, l) => s + (+l.cant || 0) * (+l.precio || 0), 0);
+    const desc = sub * (+d.descuento || 0) / 100;
+    const base = sub - desc;
+    const iva = base * (+d.iva || 0) / 100;
+    return { sub, desc, base, iva, total: base + iva };
+  };
+  H.totalFactura = total;
+  const numero = (tipo, n) => `${tipo === "factura" ? "F" : "C"}-${String(n).padStart(4, "0")}`;
+  const sumarDias = (iso, dias) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10); };
+  const telWa = (t) => { const d = String(t || "").replace(/\D/g, ""); return d.length === 8 ? "506" + d : d; };
+
+  // Registra / actualiza la factura en Contabilidad
+  async function sincronizarConta(d) {
+    if (d.tipo !== "factura") return;
+    const c = await G().cargarConta();
+    let mov = c.movimientos.find((m) => m.facturaId === d.id);
+    if (d.estado === "enviada" || d.estado === "pagada") {
+      const t = total(d);
+      const reg = {
+        fecha: d.estado === "pagada" ? (d.pagadaEl || d.fechaEmision) : d.fechaEmision,
+        concepto: `Factura ${d.numero}${d.eventoNombre ? " · " + d.eventoNombre : (d.lineas[0]?.desc ? " · " + d.lineas[0].desc : "")}`,
+        cliente: d.cliente?.nombre || "", categoria: d.categoria || "otro",
+        ingreso: d.moneda === "USD" ? Math.round(t.total * (+d.tipoCambio || 0)) : Math.round(t.total),
+        estado: d.estado === "pagada" ? "pagado" : "pendiente", metodo: d.metodoPago || "SINPE Móvil",
+        nota: d.moneda === "USD" ? `Cobrado en USD ${t.total.toFixed(2)} (TC ${d.tipoCambio || "?"})` : "", facturaId: d.id, eventoId: d.eventoId || "",
+      };
+      if (mov) Object.assign(mov, { ...reg, gasto: mov.gasto || 0 });
+      else c.movimientos.push({ id: H.uid(), gasto: 0, ...reg });
+    } else if (mov) {
+      c.movimientos = c.movimientos.filter((m) => m !== mov);
+    }
+    await G().guardarConta({ avisar() {} });
+  }
+  function recordarCliente(cli) {
+    if (!cli || !cli.nombre) return;
+    const i = fd.clientes.findIndex((x) => x.nombre.toLowerCase() === cli.nombre.toLowerCase());
+    if (i >= 0) fd.clientes[i] = { ...fd.clientes[i], ...Object.fromEntries(Object.entries(cli).filter(([, v]) => v)) };
+    else fd.clientes.push({ ...cli });
+  }
+
+  /* ---------- Documento para imprimir / PDF ---------- */
+  function htmlDocumento(d) {
+    const e = fd.emisor, t = total(d), m = d.moneda || "CRC";
+    const logo = new URL("assets/img/logo-icono.png", location.href).href;
+    const titulo = d.tipo === "factura" ? (e.titulo || "Factura proforma") : "Cotización";
+    const filas = (d.lineas || []).filter((l) => l.desc || +l.precio).map((l) => `
+      <tr><td>${esc(l.desc)}</td><td class="r">${esc(l.cant)}</td><td class="r">${plata(l.precio, m)}</td><td class="r">${plata((+l.cant || 0) * (+l.precio || 0), m)}</td></tr>`).join("");
+    const pago = [e.sinpe && `SINPE Móvil: <b>${esc(e.sinpe)}</b>${e.nombre ? ` (${esc(e.nombre)})` : ""}`, e.iban && `IBAN: <b>${esc(e.iban)}</b>${e.banco ? ` · ${esc(e.banco)}` : ""}`].filter(Boolean);
+    return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)} ${esc(d.numero)} · ${esc(d.cliente?.nombre || "")}</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4; margin: 14mm; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Poppins, Arial, sans-serif; color: #15161c; font-size: 12px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .doc { max-width: 780px; margin: 0 auto; padding: 8px; }
+  .top { display: flex; justify-content: space-between; gap: 20px; padding-bottom: 18px; border-bottom: 3px solid #f04a72; }
+  .marca { display: flex; gap: 12px; align-items: center; }
+  .marca img { width: 46px; }
+  .marca b { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+  .marca b span { font-weight: 500; }
+  .marca small { display: block; font-size: 10px; color: #666; letter-spacing: .08em; }
+  .tit { text-align: right; }
+  .tit h1 { font-size: 20px; text-transform: uppercase; letter-spacing: .06em; color: #f04a72; }
+  .tit p { font-size: 13px; font-weight: 600; }
+  .tit .estado { display: inline-block; margin-top: 4px; padding: 2px 10px; border-radius: 99px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; background: #eee; }
+  .tit .estado.pagada { background: #d6f7ea; color: #0a7a55; }
+  .tit .estado.anulada { background: #fde2e2; color: #b42318; }
+  .partes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; margin: 20px 0; }
+  .partes h3 { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #888; margin-bottom: 4px; }
+  .partes p { font-size: 11.5px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th { text-align: left; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: #fff; background: #15161c; padding: 8px 10px; }
+  td { padding: 9px 10px; border-bottom: 1px solid #e6e6ea; vertical-align: top; }
+  .r { text-align: right; white-space: nowrap; }
+  .tot { margin-left: auto; width: 290px; margin-top: 14px; }
+  .tot div { display: flex; justify-content: space-between; padding: 4px 10px; }
+  .tot .g { background: #15161c; color: #fff; font-size: 15px; font-weight: 700; border-radius: 8px; padding: 10px; margin-top: 6px; }
+  .info { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 24px; }
+  .caja { border: 1px solid #e6e6ea; border-radius: 10px; padding: 12px 14px; }
+  .caja h3 { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #888; margin-bottom: 4px; }
+  .pie { margin-top: 28px; text-align: center; font-size: 12px; font-weight: 600; color: #f04a72; }
+  .legal { margin-top: 6px; text-align: center; font-size: 9px; color: #999; }
+  .anulada-sello { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 90px; font-weight: 800; color: rgba(180,35,24,.12); transform: rotate(-18deg); pointer-events: none; }
+</style></head><body>
+${d.estado === "anulada" ? '<div class="anulada-sello">ANULADA</div>' : ""}
+<div class="doc">
+  <div class="top">
+    <div class="marca"><img src="${logo}" alt=""><div><b>HDZ<span>Visuals</span></b><small>NARRANDO HISTORIAS A TRAVÉS DEL LENTE</small></div></div>
+    <div class="tit"><h1>${esc(titulo)}</h1><p>N.º ${esc(d.numero)}</p>
+      ${d.tipo === "factura" && d.estado === "pagada" ? '<span class="estado pagada">Pagada</span>' : d.estado === "anulada" ? '<span class="estado anulada">Anulada</span>' : ""}</div>
+  </div>
+  <div class="partes">
+    <div><h3>De</h3><p><b>${esc(e.nombreComercial)}</b>${e.nombre ? `<br>${esc(e.nombre)}` : ""}${e.cedula ? `<br>Céd. ${esc(e.cedula)}` : ""}${e.telefono ? `<br>Tel. ${esc(e.telefono)}` : ""}${e.correo ? `<br>${esc(e.correo)}` : ""}${e.direccion ? `<br>${esc(e.direccion)}` : ""}</p></div>
+    <div><h3>Para</h3><p><b>${esc(d.cliente?.nombre || "—")}</b>${d.cliente?.cedula ? `<br>Céd. ${esc(d.cliente.cedula)}` : ""}${d.cliente?.telefono ? `<br>Tel. ${esc(d.cliente.telefono)}` : ""}${d.cliente?.correo ? `<br>${esc(d.cliente.correo)}` : ""}${d.cliente?.direccion ? `<br>${esc(d.cliente.direccion)}` : ""}</p></div>
+    <div><h3>Detalles</h3><p>Emitida: <b>${G().fechaCorta(d.fechaEmision)}</b><br>${d.tipo === "factura" ? "Vence" : "Válida hasta"}: <b>${G().fechaCorta(d.fechaVence)}</b>${d.eventoNombre ? `<br>Evento: ${esc(d.eventoNombre)}` : ""}${d.haciendaClave ? `<br>Comprobante Hacienda: ${esc(d.haciendaClave)}` : ""}</p></div>
+  </div>
+  <table><thead><tr><th>Descripción</th><th class="r">Cant.</th><th class="r">Precio unit.</th><th class="r">Importe</th></tr></thead><tbody>${filas || '<tr><td colspan="4">—</td></tr>'}</tbody></table>
+  <div class="tot">
+    <div><span>Subtotal</span><span>${plata(t.sub, m)}</span></div>
+    ${+d.descuento ? `<div><span>Descuento (${esc(d.descuento)}%)</span><span>− ${plata(t.desc, m)}</span></div>` : ""}
+    ${+d.iva ? `<div><span>IVA (${esc(d.iva)}%)</span><span>${plata(t.iva, m)}</span></div>` : ""}
+    <div class="g"><span>Total</span><span>${plata(t.total, m)}</span></div>
+  </div>
+  <div class="info">
+    ${pago.length && d.tipo === "factura" ? `<div class="caja"><h3>Cómo pagar</h3><p>${pago.join("<br>")}</p></div>` : ""}
+    ${d.notas ? `<div class="caja"><h3>Notas</h3><p>${esc(d.notas).replace(/\n/g, "<br>")}</p></div>` : ""}
+  </div>
+  ${e.notaPie ? `<p class="pie">${esc(e.notaPie)}</p>` : ""}
+  ${e.notaLegal && d.tipo === "factura" && !d.haciendaClave ? `<p class="legal">${esc(e.notaLegal)}</p>` : ""}
+</div></body></html>`;
+  }
+  // Imprime / guarda como PDF usando un iframe oculto (sin ventanas emergentes)
+  function imprimir(d) {
+    const fr = document.createElement("iframe");
+    fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
+    document.body.appendChild(fr);
+    const doc = fr.contentDocument;
+    doc.open(); doc.write(htmlDocumento(d)); doc.close();
+    const listo = () => setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 350);
+    if (doc.readyState === "complete") listo(); else fr.onload = listo;
+  }
+  function mensajeWa(d) {
+    const e = fd.emisor, t = total(d), m = d.moneda || "CRC";
+    const lineas = [
+      `¡Hola${d.cliente?.nombre ? " " + d.cliente.nombre.split(" ")[0] : ""}! Te comparto la ${d.tipo === "factura" ? (e.titulo || "factura").toLowerCase() : "cotización"} ${d.numero} de HDZVisuals:`,
+      "",
+      ...(d.lineas || []).filter((l) => l.desc).map((l) => `• ${l.desc}${+l.cant > 1 ? ` x${l.cant}` : ""}: ${plata((+l.cant || 0) * (+l.precio || 0), m)}`),
+      "",
+      `*Total: ${plata(t.total, m)}*`,
+      d.tipo === "factura" ? `Vence: ${G().fechaCorta(d.fechaVence)}` : `Válida hasta: ${G().fechaCorta(d.fechaVence)}`,
+      d.tipo === "factura" && e.sinpe ? `SINPE Móvil: ${e.sinpe}${e.nombre ? " (" + e.nombre + ")" : ""}` : "",
+      d.tipo === "factura" && e.iban ? `IBAN: ${e.iban}` : "",
+      "",
+      "Te adjunto el PDF. ¡Gracias! 📸",
+    ];
+    return lineas.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n");
+  }
+
+  /* =========================================================
+   * Pantallas
+   * ========================================================= */
+  let filtro = "todas";
+  async function pagina(ctx, sel) {
+    const { $ } = ctx;
+    $("#crumbs").innerHTML = `<p class="adm__crumbs">Privado · no se publica</p><h2>Facturas</h2>`;
+    $("#content").innerHTML = `<p class="adm__crumbs">Cargando…</p>`;
+    await cargar();
+    if (sel.nuevo) return nuevoDoc(ctx, sel.nuevoTipo || "factura", sel.prefill);
+    if (sel.config) return config(ctx);
+    const d = sel.id && fd.docs.find((x) => x.id === sel.id);
+    if (d) return editor(ctx, d);
+    lista(ctx);
+  }
+
+  function lista(ctx) {
+    const { $ } = ctx;
+    const docs = fd.docs.slice().sort((a, b) => (b.fechaEmision || "").localeCompare(a.fechaEmision || "") || b.numero.localeCompare(a.numero));
+    const ver = docs.filter((d) => filtro === "todas" || (filtro === "cotizaciones" ? d.tipo === "cotizacion" : d.tipo === "factura" && d.estado === filtro));
+    const pend = docs.filter((d) => d.tipo === "factura" && d.estado === "enviada");
+    const pagadasMes = docs.filter((d) => d.tipo === "factura" && d.estado === "pagada" && (d.pagadaEl || "").slice(0, 7) === G().hoyISO().slice(0, 7));
+    const sumar = (arr) => arr.reduce((s, d) => s + (d.moneda === "USD" ? total(d).total * (+d.tipoCambio || 0) : total(d).total), 0);
+    const faltaEmisor = !fd.emisor.nombre || !fd.emisor.cedula;
+    $("#content").innerHTML = `
+      ${fd.error ? `<div class="adm__card adm__card--warn">No se pudieron cargar las facturas: ${esc(fd.error)}</div>` : ""}
+      <div class="adm__card adm__card--priv">🔒 Facturas y cotizaciones son <b>privadas</b>. ${H.modo === "supabase" ? "Se guardan en Supabase (solo vos las podés leer)." : "Se guardan <b>solo en este navegador</b>."}
+        Son documentos de cobro con tu marca; si estás inscrito en Hacienda, la factura electrónica oficial se emite en su sistema y acá podés anotar su número.</div>
+      ${faltaEmisor ? `<div class="adm__card adm__card--warn">Completá tus datos (nombre y cédula) para que salgan en las facturas. <button class="abtn abtn--sm" id="irConfig">Completar datos →</button></div>` : ""}
+      <div class="kpis">
+        <div class="kpi ${pend.length ? "kpi--alerta" : ""}"><small>Sin pagar</small><b>${G().dinero(sumar(pend))}</b><span>${pend.length} ${pend.length === 1 ? "factura emitida" : "facturas emitidas"}</span></div>
+        <div class="kpi"><small>Cobrado este mes</small><b>${G().dinero(sumar(pagadasMes))}</b><span>${pagadasMes.length} ${pagadasMes.length === 1 ? "factura pagada" : "facturas pagadas"}</span></div>
+        <div class="kpi"><small>Cotizaciones abiertas</small><b>${docs.filter((d) => d.tipo === "cotizacion" && ["borrador", "enviada"].includes(d.estado)).length}</b><span>Borrador o enviadas</span></div>
+      </div>
+      <div class="adm__card">
+        <h3>Documentos
+          <span class="adm__row">
+            <button class="abtn abtn--pink abtn--sm" id="nuevaF">＋ Nueva factura</button>
+            <button class="abtn abtn--sm" id="nuevaC">＋ Nueva cotización</button>
+            <button class="abtn abtn--sm" id="cfg">⚙ Mis datos</button>
+          </span>
+        </h3>
+        <div class="adm__row periodos">
+          ${[["todas", "Todas"], ["enviada", "Sin pagar"], ["pagada", "Pagadas"], ["borrador", "Borradores"], ["anulada", "Anuladas"], ["cotizaciones", "Cotizaciones"]]
+            .map(([k, v]) => `<button class="filter ${filtro === k ? "is-active" : ""}" data-fil="${k}">${v}</button>`).join("")}
+        </div>
+        ${ver.length ? `<div class="tabla"><table>
+          <thead><tr><th>N.º</th><th>Cliente</th><th>Emitida</th><th>Vence</th><th class="r">Total</th><th>Estado</th></tr></thead>
+          <tbody>${ver.map((d) => {
+            const vencida = d.tipo === "factura" && d.estado === "enviada" && d.fechaVence && d.fechaVence < G().hoyISO();
+            const est = d.tipo === "factura" ? ESTADOS[d.estado] : ESTADOS_COT[d.estado];
+            const cls = d.estado === "pagada" || d.estado === "aceptada" ? "chip--ok" : vencida ? "chip--warn" : "";
+            return `<tr class="fila-link" data-doc="${esc(d.id)}">
+              <td><b>${esc(d.numero)}</b><small>${TIPOS[d.tipo]}</small></td>
+              <td>${esc(d.cliente?.nombre || "—")}<small>${esc(d.eventoNombre || d.lineas?.[0]?.desc || "")}</small></td>
+              <td>${G().fechaCorta(d.fechaEmision)}</td><td>${G().fechaCorta(d.fechaVence)}</td>
+              <td class="r"><b>${plata(total(d).total, d.moneda)}</b></td>
+              <td><span class="chip ${cls}">${vencida ? "Vencida" : esc(est || d.estado)}</span></td></tr>`;
+          }).join("")}</tbody></table></div>` : '<div class="adm__empty">No hay documentos aquí todavía.</div>'}
+      </div>`;
+    $("#irConfig")?.addEventListener("click", () => ctx.ir({ tipo: "facturas", config: true }));
+    $("#cfg").addEventListener("click", () => ctx.ir({ tipo: "facturas", config: true }));
+    $("#nuevaF").addEventListener("click", () => ctx.ir({ tipo: "facturas", nuevo: true, nuevoTipo: "factura" }));
+    $("#nuevaC").addEventListener("click", () => ctx.ir({ tipo: "facturas", nuevo: true, nuevoTipo: "cotizacion" }));
+    $("#content").querySelectorAll("[data-fil]").forEach((b) => b.addEventListener("click", () => { filtro = b.dataset.fil; lista(ctx); }));
+    $("#content").querySelectorAll("[data-doc]").forEach((r) => r.addEventListener("click", () => ctx.ir({ tipo: "facturas", id: r.dataset.doc })));
+  }
+
+  async function nuevoDoc(ctx, tipo, prefill = {}) {
+    const hoy = G().hoyISO();
+    const d = {
+      id: H.uid(), tipo, numero: numero(tipo, fd.siguiente[tipo]), fechaEmision: hoy, fechaVence: sumarDias(hoy, tipo === "factura" ? 8 : 15),
+      cliente: { nombre: "", cedula: "", telefono: "", correo: "", direccion: "" }, eventoId: "", eventoNombre: "", categoria: "concierto",
+      lineas: [{ desc: SERVICIOS[0], cant: 1, precio: 0 }], descuento: 0, iva: 0, moneda: "CRC", tipoCambio: "", notas: "",
+      estado: "borrador", metodoPago: "SINPE Móvil", pagadaEl: "", haciendaClave: "", creado: new Date().toISOString(), ...prefill,
+    };
+    fd.siguiente[tipo] += 1;
+    fd.docs.push(d);
+    await guardar(ctx);
+    ctx.ir({ tipo: "facturas", id: d.id });
+  }
+
+  function editor(ctx, d) {
+    const { $ } = ctx;
+    const esF = d.tipo === "factura";
+    const estados = esF ? ESTADOS : ESTADOS_COT;
+    const bloqueada = esF && (d.estado === "pagada" || d.estado === "anulada");
+    const eventos = (ctx.data.eventos || []).slice().sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+    $("#crumbs").innerHTML = `<p class="adm__crumbs"><button id="volverF">Facturas</button> / ${TIPOS[d.tipo]}</p><h2>${esc(d.numero)}${d.cliente?.nombre ? " · " + esc(d.cliente.nombre) : ""}</h2>`;
+    $("#volverF").addEventListener("click", () => ctx.ir({ tipo: "facturas" }));
+    const fila = (l, i) => `
+      <tr data-i="${i}">
+        <td><input type="text" class="lDesc" value="${esc(l.desc)}" list="servicios" placeholder="Descripción del servicio" ${bloqueada ? "disabled" : ""}/></td>
+        <td><input type="text" inputmode="decimal" class="lCant r" value="${esc(l.cant)}" ${bloqueada ? "disabled" : ""}/></td>
+        <td><input type="text" inputmode="decimal" class="lPrecio r" value="${esc(l.precio)}" ${bloqueada ? "disabled" : ""}/></td>
+        <td class="r lImp">${plata((+l.cant || 0) * (+l.precio || 0), d.moneda)}</td>
+        <td>${bloqueada ? "" : `<button class="abtn abtn--sm abtn--danger lDel" title="Quitar línea">✕</button>`}</td>
+      </tr>`;
+    $("#content").innerHTML = `
+      ${bloqueada ? `<div class="adm__card adm__card--priv">Esta factura está <b>${esc(ESTADOS[d.estado].toLowerCase())}</b>, así que ya no se puede editar el detalle. ${d.estado === "pagada" ? "Si hubo un error, anulala y hacé una nueva." : ""}</div>` : ""}
+      <div class="adm__card">
+        <h3>Acciones
+          <span class="chip ${d.estado === "pagada" || d.estado === "aceptada" ? "chip--ok" : ""}">${esc(estados[d.estado] || d.estado)}</span>
+        </h3>
+        <div class="adm__row">
+          <button class="abtn abtn--pink" id="pdf">🖨 Ver / guardar PDF</button>
+          <button class="abtn" id="wa">💬 Enviar por WhatsApp</button>
+          ${esF && d.estado === "borrador" ? '<button class="abtn" id="emitir">✓ Emitir factura</button>' : ""}
+          ${esF && d.estado === "enviada" ? '<button class="abtn" id="pagar">₡ Marcar como pagada</button>' : ""}
+          ${!esF && d.estado !== "aceptada" ? '<button class="abtn" id="convertir">→ Convertir en factura</button>' : ""}
+          <button class="abtn" id="duplicar">⧉ Duplicar</button>
+          ${esF && d.estado !== "anulada" && d.estado !== "borrador" ? '<button class="abtn abtn--danger" id="anular">Anular</button>' : ""}
+          ${d.estado === "borrador" ? '<button class="abtn abtn--danger" id="borrarDoc">Eliminar borrador</button>' : ""}
+        </div>
+        ${esF ? `<p class="help" style="margin:.8rem 0 0">Al <b>emitir</b> se registra en Contabilidad como pendiente; al <b>marcar pagada</b> pasa a pagado.</p>` : ""}
+      </div>
+
+      <div class="adm__card">
+        <h3>Cliente</h3>
+        <div class="adm__fields">
+          <label>Nombre o empresa *<input type="text" id="cNombre" value="${esc(d.cliente?.nombre)}" list="clientesList" ${bloqueada ? "disabled" : ""}/>
+            <datalist id="clientesList">${fd.clientes.map((c) => `<option value="${esc(c.nombre)}">`).join("")}</datalist></label>
+          <label>Cédula física o jurídica<input type="text" id="cCedula" value="${esc(d.cliente?.cedula)}" ${bloqueada ? "disabled" : ""}/></label>
+          <label>Teléfono / WhatsApp<input type="text" id="cTel" value="${esc(d.cliente?.telefono)}" placeholder="Ej: 8888 8888" ${bloqueada ? "disabled" : ""}/></label>
+          <label>Correo<input type="text" id="cCorreo" value="${esc(d.cliente?.correo)}" ${bloqueada ? "disabled" : ""}/></label>
+          <label style="grid-column:1/-1">Dirección<input type="text" id="cDir" value="${esc(d.cliente?.direccion)}" ${bloqueada ? "disabled" : ""}/></label>
+        </div>
+      </div>
+
+      <div class="adm__card">
+        <h3>Detalle</h3>
+        <div class="adm__fields">
+          <label>Fecha de emisión<input type="date" id="fEmision" value="${esc(d.fechaEmision)}" ${bloqueada ? "disabled" : ""}/></label>
+          <label>${esF ? "Fecha de vencimiento" : "Válida hasta"}<input type="date" id="fVence" value="${esc(d.fechaVence)}" ${bloqueada ? "disabled" : ""}/></label>
+          <label>Evento (opcional)<select id="fEvento" ${bloqueada ? "disabled" : ""}><option value="">— Ninguno —</option>${eventos.map((e) => `<option value="${esc(e.id)}" ${d.eventoId === e.id ? "selected" : ""}>${esc(e.nombre)} · ${G().fechaCorta(e.fecha)}</option>`).join("")}</select></label>
+          <label>Tipo de trabajo<select id="fCat" ${bloqueada ? "disabled" : ""}>${Object.entries(G().TIPOS_EV).map(([k, v]) => `<option value="${k}" ${d.categoria === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+          <label>Moneda<select id="fMoneda" ${bloqueada ? "disabled" : ""}><option value="CRC" ${d.moneda === "CRC" ? "selected" : ""}>Colones (₡)</option><option value="USD" ${d.moneda === "USD" ? "selected" : ""}>Dólares ($)</option></select></label>
+          <label id="tcWrap" ${d.moneda === "USD" ? "" : "hidden"}>Tipo de cambio (₡ por $)<input type="text" inputmode="decimal" id="fTC" value="${esc(d.tipoCambio)}" placeholder="Ej: 505" ${bloqueada ? "disabled" : ""}/></label>
+        </div>
+        <datalist id="servicios">${SERVICIOS.map((s) => `<option value="${esc(s)}">`).join("")}</datalist>
+        <div class="tabla" style="margin-top:1rem"><table class="lineas">
+          <thead><tr><th>Descripción</th><th class="r" style="width:80px">Cant.</th><th class="r" style="width:140px">Precio unit.</th><th class="r" style="width:130px">Importe</th><th style="width:44px"></th></tr></thead>
+          <tbody id="lineas">${(d.lineas || []).map(fila).join("")}</tbody>
+        </table></div>
+        ${bloqueada ? "" : '<button class="abtn abtn--sm" id="addLinea" style="margin-top:.6rem">＋ Agregar línea</button>'}
+        <div class="ftot">
+          <div class="adm__fields ftot__opts">
+            <label>Descuento (%)<input type="text" inputmode="decimal" id="fDesc" value="${esc(d.descuento)}" ${bloqueada ? "disabled" : ""}/></label>
+            <label>IVA<select id="fIva" ${bloqueada ? "disabled" : ""}>${[0, 1, 2, 4, 13].map((v) => `<option value="${v}" ${+d.iva === v ? "selected" : ""}>${v === 0 ? "Sin IVA" : v + " %"}</option>`).join("")}</select></label>
+          </div>
+          <div class="ftot__nums" id="totales"></div>
+        </div>
+        <label style="margin-top:1rem">Notas para el cliente (opcional)<textarea id="fNotas" rows="2" placeholder="Ej: Incluye 60 fotos editadas en alta resolución, entrega en 72 h." ${bloqueada ? "disabled" : ""}>${esc(d.notas)}</textarea></label>
+        ${esF ? `<div class="adm__fields" style="margin-top:.8rem">
+          <label>Método de pago<select id="fMetodo">${G().METODOS.map((x) => `<option ${d.metodoPago === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+          <label>N.º de comprobante de Hacienda (si lo emitiste)<input type="text" id="fHacienda" value="${esc(d.haciendaClave)}" placeholder="Consecutivo o clave de 50 dígitos" /></label>
+        </div>` : ""}
+        <div class="adm__row" style="margin-top:1rem"><button class="abtn abtn--pink" id="guardarDoc">Guardar</button></div>
+      </div>`;
+
+    const tbody = $("#lineas");
+    // Montos: en colones el punto es separador de miles (85.000); en dólares es decimal (12.50)
+    const decimal = (v) => { const x = parseFloat(String(v ?? "").replace(/[^\d.,-]/g, "").replace(/,/g, ".")); return isFinite(x) ? x : 0; };
+    const monto = (v) => ($("#fMoneda").value === "USD" ? (() => { const x = parseFloat(String(v ?? "").replace(/[^\d.-]/g, "")); return isFinite(x) ? x : 0; })() : G().num(v));
+    const n = decimal;
+    const leer = () => {
+      if (bloqueada) {
+        if (esF) { d.metodoPago = $("#fMetodo").value; d.haciendaClave = $("#fHacienda").value.trim(); }
+        return;
+      }
+      d.cliente = { nombre: $("#cNombre").value.trim(), cedula: $("#cCedula").value.trim(), telefono: $("#cTel").value.trim(), correo: $("#cCorreo").value.trim(), direccion: $("#cDir").value.trim() };
+      d.fechaEmision = $("#fEmision").value; d.fechaVence = $("#fVence").value;
+      d.eventoId = $("#fEvento").value;
+      d.eventoNombre = d.eventoId ? (eventos.find((e) => e.id === d.eventoId) || {}).nombre || "" : "";
+      d.categoria = $("#fCat").value; d.moneda = $("#fMoneda").value; d.tipoCambio = n($("#fTC").value) || "";
+      d.lineas = [...tbody.querySelectorAll("tr")].map((tr) => ({ desc: tr.querySelector(".lDesc").value.trim(), cant: n(tr.querySelector(".lCant").value), precio: monto(tr.querySelector(".lPrecio").value) }));
+      d.descuento = n($("#fDesc").value); d.iva = +$("#fIva").value; d.notas = $("#fNotas").value.trim();
+      if (esF) { d.metodoPago = $("#fMetodo").value; d.haciendaClave = $("#fHacienda").value.trim(); }
+    };
+    const pintarTotales = () => {
+      if (!bloqueada) leer();
+      const t = total(d), m = d.moneda;
+      tbody.querySelectorAll("tr").forEach((tr, i) => { const l = d.lineas[i]; if (l) tr.querySelector(".lImp").textContent = plata((+l.cant || 0) * (+l.precio || 0), m); });
+      $("#totales").innerHTML = `<div><span>Subtotal</span><span>${plata(t.sub, m)}</span></div>
+        ${t.desc ? `<div><span>Descuento</span><span>− ${plata(t.desc, m)}</span></div>` : ""}
+        ${t.iva ? `<div><span>IVA ${d.iva}%</span><span>${plata(t.iva, m)}</span></div>` : ""}
+        <div class="g"><span>Total</span><span>${plata(t.total, m)}</span></div>
+        ${m === "USD" && +d.tipoCambio ? `<div><span>Equivale a</span><span>${G().dinero(t.total * d.tipoCambio)}</span></div>` : ""}`;
+    };
+    pintarTotales();
+    $("#content").addEventListener("input", (e) => { if (e.target.closest("#lineas") || ["fDesc", "fTC"].includes(e.target.id)) pintarTotales(); });
+    $("#fIva").addEventListener("change", pintarTotales);
+    $("#fMoneda").addEventListener("change", () => { $("#tcWrap").hidden = $("#fMoneda").value !== "USD"; pintarTotales(); });
+    $("#cNombre")?.addEventListener("change", () => {
+      const c = fd.clientes.find((x) => x.nombre.toLowerCase() === $("#cNombre").value.trim().toLowerCase());
+      if (!c) return;
+      [["cCedula", "cedula"], ["cTel", "telefono"], ["cCorreo", "correo"], ["cDir", "direccion"]].forEach(([id, k]) => { if (!$("#" + id).value && c[k]) $("#" + id).value = c[k]; });
+    });
+    $("#addLinea")?.addEventListener("click", () => { leer(); d.lineas.push({ desc: "", cant: 1, precio: 0 }); tbody.insertAdjacentHTML("beforeend", fila(d.lineas.at(-1), d.lineas.length - 1)); tbody.querySelector("tr:last-child .lDesc").focus(); });
+    tbody.addEventListener("click", (e) => {
+      const b = e.target.closest(".lDel");
+      if (!b) return;
+      if (tbody.querySelectorAll("tr").length === 1) return ctx.avisar("Tiene que quedar al menos una línea");
+      b.closest("tr").remove();
+      pintarTotales();
+    });
+
+    const persistir = async (msg) => { leer(); recordarCliente(d.cliente); await guardar(ctx, msg); };
+    $("#guardarDoc").addEventListener("click", async () => { await persistir("Guardado"); await sincronizarConta(d); ctx.ir({ tipo: "facturas", id: d.id }); });
+    $("#pdf").addEventListener("click", async () => { await persistir(); imprimir(d); });
+    $("#wa").addEventListener("click", async () => {
+      await persistir();
+      const tel = telWa(d.cliente?.telefono);
+      window.open(`https://wa.me/${tel}?text=${encodeURIComponent(mensajeWa(d))}`, "_blank", "noopener");
+      if (!tel) ctx.avisar("No hay teléfono del cliente: elegí el chat en WhatsApp");
+    });
+    $("#emitir")?.addEventListener("click", async () => {
+      leer();
+      if (!d.cliente.nombre) return ctx.avisar("Falta el nombre del cliente");
+      if (!(total(d).total > 0)) return ctx.avisar("El total tiene que ser mayor a cero");
+      d.estado = "enviada";
+      await persistir("Factura emitida · registrada como pendiente en Contabilidad");
+      await sincronizarConta(d);
+      ctx.ir({ tipo: "facturas", id: d.id });
+    });
+    $("#pagar")?.addEventListener("click", async () => {
+      leer();
+      d.estado = "pagada"; d.pagadaEl = G().hoyISO();
+      await persistir("¡Pagada! Actualizada en Contabilidad");
+      await sincronizarConta(d);
+      ctx.ir({ tipo: "facturas", id: d.id });
+    });
+    $("#anular")?.addEventListener("click", async () => {
+      if (!confirm(`¿Anular la factura ${d.numero}? Se quita de Contabilidad y el número no se reutiliza.`)) return;
+      d.estado = "anulada";
+      await guardar(ctx, "Factura anulada");
+      await sincronizarConta(d);
+      ctx.ir({ tipo: "facturas", id: d.id });
+    });
+    $("#borrarDoc")?.addEventListener("click", async () => {
+      if (!confirm(`¿Eliminar el borrador ${d.numero}?`)) return;
+      fd.docs = fd.docs.filter((x) => x !== d);
+      await guardar(ctx, "Borrador eliminado");
+      await sincronizarConta({ ...d, estado: "borrador" });
+      ctx.ir({ tipo: "facturas" });
+    });
+    $("#duplicar").addEventListener("click", async () => {
+      leer();
+      const { id, numero: _n, estado, pagadaEl, haciendaClave, creado, ...resto } = JSON.parse(JSON.stringify(d));
+      await nuevoDoc(ctx, d.tipo, { ...resto, fechaEmision: G().hoyISO(), fechaVence: sumarDias(G().hoyISO(), d.tipo === "factura" ? 8 : 15) });
+      ctx.avisar("Copia creada como borrador");
+    });
+    $("#convertir")?.addEventListener("click", async () => {
+      leer();
+      d.estado = "aceptada";
+      await guardar(ctx);
+      const { id, numero: _n, tipo, estado, creado, ...resto } = JSON.parse(JSON.stringify(d));
+      await nuevoDoc(ctx, "factura", { ...resto, fechaEmision: G().hoyISO(), fechaVence: sumarDias(G().hoyISO(), 8), notas: (d.notas ? d.notas + "\n" : "") + `Según cotización ${d.numero}.` });
+      ctx.avisar("Factura creada a partir de la cotización");
+    });
+  }
+
+  function config(ctx) {
+    const { $ } = ctx;
+    const e = fd.emisor;
+    $("#crumbs").innerHTML = `<p class="adm__crumbs"><button id="volverF">Facturas</button> / Configuración</p><h2>Mis datos para facturar</h2>`;
+    $("#volverF").addEventListener("click", () => ctx.ir({ tipo: "facturas" }));
+    const campo = (id, label, val, ph = "", full = false) => `<label ${full ? 'style="grid-column:1/-1"' : ""}>${label}<input type="text" id="${id}" value="${esc(val)}" placeholder="${esc(ph)}" /></label>`;
+    $("#content").innerHTML = `
+      <div class="adm__card">
+        <h3>Quién emite</h3>
+        <p class="help">Estos datos salen arriba en cada factura y cotización.</p>
+        <div class="adm__fields">
+          ${campo("eComercial", "Nombre comercial", e.nombreComercial, "HDZVisuals")}
+          ${campo("eNombre", "Nombre completo / razón social", e.nombre, "Ej: Joshua …")}
+          ${campo("eCedula", "Cédula", e.cedula, "Ej: 1-2345-6789")}
+          ${campo("eTel", "Teléfono", e.telefono)}
+          ${campo("eCorreo", "Correo", e.correo)}
+          ${campo("eDir", "Dirección", e.direccion, "Ej: San José, Costa Rica")}
+        </div>
+      </div>
+      <div class="adm__card">
+        <h3>Cómo te pagan</h3>
+        <div class="adm__fields">
+          ${campo("eSinpe", "SINPE Móvil", e.sinpe)}
+          ${campo("eIban", "Cuenta IBAN", e.iban, "CR00 0000 0000 0000 0000 00")}
+          ${campo("eBanco", "Banco", e.banco, "Ej: BAC, BN, BCR")}
+        </div>
+      </div>
+      <div class="adm__card">
+        <h3>Textos del documento</h3>
+        <div class="adm__fields">
+          ${campo("eTitulo", "Título de las facturas", e.titulo, "Factura proforma")}
+          ${campo("ePie", "Mensaje al pie", e.notaPie, "", true)}
+          ${campo("eLegal", "Nota legal (se oculta si anotás el comprobante de Hacienda)", e.notaLegal, "", true)}
+        </div>
+        <p class="help" style="margin:.8rem 0 0">Próximos números: factura <b>${numero("factura", fd.siguiente.factura)}</b> · cotización <b>${numero("cotizacion", fd.siguiente.cotizacion)}</b></p>
+        <div class="adm__row" style="margin-top:1rem"><button class="abtn abtn--pink" id="guardarCfg">Guardar datos</button></div>
+      </div>
+      <div class="adm__card">
+        <h3>Respaldo</h3>
+        <div class="adm__row">
+          <button class="abtn" id="respF">⬇ Descargar respaldo de facturas</button>
+          <label class="abtn" style="display:inline-flex;cursor:pointer">⬆ Restaurar<input type="file" id="restF" accept="application/json,.json" hidden /></label>
+        </div>
+      </div>`;
+    $("#guardarCfg").addEventListener("click", async () => {
+      const v = (id) => $("#" + id).value.trim();
+      Object.assign(fd.emisor, { nombreComercial: v("eComercial") || "HDZVisuals", nombre: v("eNombre"), cedula: v("eCedula"), telefono: v("eTel"), correo: v("eCorreo"),
+        direccion: v("eDir"), sinpe: v("eSinpe"), iban: v("eIban"), banco: v("eBanco"), titulo: v("eTitulo") || "Factura proforma", notaPie: v("ePie"), notaLegal: v("eLegal") });
+      await guardar(ctx, "Datos guardados");
+      ctx.ir({ tipo: "facturas" });
+    });
+    $("#respF").addEventListener("click", () => {
+      const { error, ...limpio } = fd;
+      G().descargar(new Blob([JSON.stringify({ tipo: "hdzvisuals-facturas", fecha: new Date().toISOString(), ...limpio }, null, 2)], { type: "application/json" }), `hdzvisuals-facturas-respaldo-${G().hoyISO()}.json`);
+    });
+    $("#restF").addEventListener("change", async (ev) => {
+      const f = ev.target.files[0];
+      if (!f) return;
+      try {
+        const j = JSON.parse(await f.text());
+        if (j.tipo !== "hdzvisuals-facturas" || !Array.isArray(j.docs)) throw new Error("El archivo no es un respaldo de facturas");
+        if (!confirm(`¿Reemplazar tus facturas actuales (${fd.docs.length}) por el respaldo (${j.docs.length})?`)) return;
+        const { tipo, fecha, ...datos } = j;
+        fd = { ...BASE(), ...datos };
+        await guardar(ctx, "Respaldo restaurado");
+        ctx.ir({ tipo: "facturas" });
+      } catch (err) { alert("No se pudo restaurar: " + err.message); }
+    });
+  }
+
+  H.adminPaginas = H.adminPaginas || {};
+  H.adminPaginas.facturas = pagina;
+  // Para pruebas / vista previa
+  H._facturas = { htmlDocumento: (d) => htmlDocumento(d), cargar };
+})();

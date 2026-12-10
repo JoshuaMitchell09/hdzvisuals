@@ -103,6 +103,11 @@
     const anio = totales(c.movimientos.filter((m) => enPeriodo(m, "anio")));
     const pend = totales(c.movimientos.filter((m) => m.estado === "pendiente"));
     const prox = (data.eventos || []).filter((e) => e.fecha >= hoyISO()).sort((a, b) => (a.fecha + (a.hora || "")).localeCompare(b.fecha + (b.hora || "")));
+    let factPend = { n: 0, total: 0 };
+    try {
+      const fd = await H.facturasDB.cargar();
+      (fd?.docs || []).filter((d) => d.tipo === "factura" && d.estado === "enviada").forEach((d) => { factPend.n++; factPend.total += (H.totalFactura ? H.totalFactura(d).total : 0); });
+    } catch (e) { /* sin facturas todavía */ }
     const posts = data.blog || [];
     const fotos = H.todasLasRefs(data).length;
     const artistas = data.categorias.reduce((s, x) => s + (x.artistas || []).length, 0);
@@ -111,6 +116,7 @@
         <div class="kpi"><small>Ganancia neta · este mes</small><b>${dinero(mes.ingresos - mes.gastos)}</b><span>${mes.eventos} ${mes.eventos === 1 ? "evento" : "eventos"} · ingresos ${dinero(mes.ingresos)}</span></div>
         <div class="kpi"><small>Ingresos · ${new Date().getFullYear()}</small><b>${dinero(anio.ingresos)}</b><span>Gastos ${dinero(anio.gastos)}</span></div>
         <div class="kpi ${pend.porCobrar ? "kpi--alerta" : ""}"><small>Por cobrar</small><b>${dinero(pend.porCobrar)}</b><span>${pend.eventos} ${pend.eventos === 1 ? "pago pendiente" : "pagos pendientes"}</span></div>
+        <div class="kpi ${factPend.n ? "kpi--alerta" : ""}"><small>Facturas sin pagar</small><b>${dinero(factPend.total)}</b><span>${factPend.n} ${factPend.n === 1 ? "factura emitida" : "facturas emitidas"}</span></div>
         <div class="kpi"><small>Próximo evento</small><b class="kpi__txt">${prox[0] ? esc(prox[0].nombre) : "—"}</b><span>${prox[0] ? fechaCorta(prox[0].fecha) + (prox[0].hora ? " · " + esc(prox[0].hora) : "") : "Agregá uno en Agenda"}</span></div>
       </div>
       <div class="adm__card"><h3>Ingresos por mes · últimos 6 meses <button class="abtn abtn--sm" data-ir="conta">Ver contabilidad →</button></h3><div id="chartDash"></div></div>
@@ -127,6 +133,7 @@
           <button class="abtn abtn--pink" data-nuevo="blog">＋ Nueva publicación</button>
           <button class="abtn" data-nuevo="agenda">＋ Nuevo evento</button>
           <button class="abtn" data-nuevo="conta">＋ Registrar ingreso</button>
+          <button class="abtn" data-nuevo="facturas">＋ Nueva factura</button>
           <button class="abtn" data-cat="conciertos">＋ Fotos de conciertos</button>
         </div>
         <p class="help" style="margin:.9rem 0 0">Contenido: ${artistas} artistas · ${fotos} fotos y videos · ${posts.filter((b) => b.publicado).length} publicaciones · ${(data.eventos || []).length} eventos en agenda.</p>
@@ -480,6 +487,9 @@
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
+
+  // Funciones compartidas con admin-facturas.js
+  H._gestion = { cargarConta, guardarConta, dinero, fechaCorta, hoyISO, num, descargar, TIPOS_EV, METODOS };
 
   H.adminPaginas = { dashboard, blog, agenda, conta: contabilidad };
 })();

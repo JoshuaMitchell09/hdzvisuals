@@ -215,7 +215,7 @@ const ADMIN_PIN = "hdz2026";
           <div class="adm__brand"><img src="assets/img/logo-icono.png" alt="" /><div>HDZVisuals<small>ADMINISTRACIÓN</small></div></div>
           <nav class="adm__nav">
             <p class="adm__group">Gestión</p>
-            ${[["dashboard", "📊 Dashboard", ""], ["blog", "📝 Blog", (data.blog || []).length], ["agenda", "📅 Agenda", (data.eventos || []).filter((e) => e.fecha >= new Date().toISOString().slice(0, 10)).length], ["conta", "💰 Contabilidad", "🔒"]]
+            ${[["dashboard", "📊 Dashboard", ""], ["blog", "📝 Blog", (data.blog || []).length], ["agenda", "📅 Agenda", (data.eventos || []).filter((e) => e.fecha >= new Date().toISOString().slice(0, 10)).length], ["conta", "💰 Contabilidad", "🔒"], ["facturas", "🧾 Facturas", "🔒"]]
               .map(([k, t, n]) => `<button class="adm__item ${sel.tipo === k ? "is-on" : ""}" data-pag="${k}">${t}${n !== "" ? ` <em>${n}</em>` : ""}</button>`).join("")}
             <p class="adm__group">Inicio</p>
             <button class="adm__item ${sel.tipo === "intro" ? "is-on" : ""}" data-go="intro">🎬 Videos de intro <em>${(data.intros || []).length || (data.intro ? 1 : 0)}</em></button>

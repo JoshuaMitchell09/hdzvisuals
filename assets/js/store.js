@@ -231,6 +231,28 @@ window.HDZ = window.HDZ || {};
     },
   };
 
+  /* ---------- Facturas y cotizaciones (PRIVADO: nunca se publica) ---------- */
+  H.facturasDB = {
+    async cargar() {
+      if (H.modo === "supabase") {
+        const sb = await H.sb();
+        const { data, error } = await sb.from("facturas").select("data").eq("id", 1).maybeSingle();
+        if (error) throw new Error(error.message);
+        return (data && data.data) || null;
+      }
+      return (await idb.get("estado", "facturas")) || null;
+    },
+    async guardar(f) {
+      if (H.modo === "supabase") {
+        const sb = await H.sb();
+        const { error } = await sb.from("facturas").upsert({ id: 1, data: f, updated_at: new Date().toISOString() });
+        if (error) throw new Error(error.message);
+        return;
+      }
+      await idb.put("estado", "facturas", f);
+    },
+  };
+
   /* ---------- Exportar como ZIP (sin librerías) ---------- */
   const CRC = (() => {
     const t = new Uint32Array(256);

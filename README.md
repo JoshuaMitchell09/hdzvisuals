@@ -52,6 +52,10 @@ python3 generar-portafolio.py --reducir
 - **Agenda**: próximos eventos; los pasados desaparecen solos de la página. Botón «₡ Cobro» para registrarlo en contabilidad.
 - **Contabilidad (privada)**: ingresos, gastos, ganancia neta y pagos pendientes por evento; exportar a Excel (CSV) y respaldo.
   Nunca se publica ni entra en el zip. Sin Supabase vive solo en ese navegador: descargá un respaldo seguido.
+- **Facturas (privado)**: facturas proforma y cotizaciones con tu marca, numeración automática (F-0001, C-0001), líneas de servicio,
+  descuento, IVA, colones o dólares. Ver/guardar PDF, enviar por WhatsApp, convertir cotización en factura, duplicar, anular.
+  Al emitir se registra en Contabilidad como pendiente y al marcarla pagada pasa a pagado. Recuerda los clientes.
+  No reemplaza la factura electrónica de Hacienda: se puede anotar su número en cada factura.
 - Blog, Agenda y el botón de WhatsApp vienen **apagados**: se activan en «Secciones del sitio».
 
 ## Personalizar

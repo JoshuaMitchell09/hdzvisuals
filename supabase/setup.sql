@@ -94,3 +94,25 @@ create policy "contabilidad: solo admin inserta" on public.contabilidad
 drop policy if exists "contabilidad: solo admin edita" on public.contabilidad;
 create policy "contabilidad: solo admin edita" on public.contabilidad
   for update to authenticated using (public.es_admin()) with check (public.es_admin());
+
+-- 5) Facturas y cotizaciones PRIVADAS: solo el administrador
+create table if not exists public.facturas (
+  id int primary key,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.facturas enable row level security;
+revoke all on public.facturas from anon;
+grant select, insert, update on public.facturas to authenticated;
+
+drop policy if exists "facturas: solo admin lee" on public.facturas;
+create policy "facturas: solo admin lee" on public.facturas
+  for select to authenticated using (public.es_admin());
+
+drop policy if exists "facturas: solo admin inserta" on public.facturas;
+create policy "facturas: solo admin inserta" on public.facturas
+  for insert to authenticated with check (public.es_admin());
+
+drop policy if exists "facturas: solo admin edita" on public.facturas;
+create policy "facturas: solo admin edita" on public.facturas
+  for update to authenticated using (public.es_admin()) with check (public.es_admin());

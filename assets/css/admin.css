@@ -204,3 +204,18 @@
   .mini li { grid-template-columns: 80px 1fr; }
 }
 .chart__tip[hidden] { display: none; }
+
+/* ===== Facturas ===== */
+.tabla tr.fila-link { cursor: pointer; }
+.tabla tr.fila-link:hover td { background: rgba(255,255,255,.03); }
+.tabla table.lineas { min-width: 620px; }
+.lineas input { width: 100%; font: inherit; font-size: .88rem; color: var(--text); background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .6rem; color-scheme: dark; }
+.lineas input.r { text-align: right; }
+.lineas input:focus { outline: none; border-color: var(--pink); }
+.lineas input:disabled, .adm input:disabled, .adm select:disabled, .adm textarea:disabled { opacity: .6; }
+.lineas .lImp { font-variant-numeric: tabular-nums; padding-top: .9rem; }
+.ftot { display: flex; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; margin-top: 1rem; align-items: flex-start; }
+.ftot__opts { flex: 1; max-width: 420px; }
+.ftot__nums { width: 300px; display: grid; gap: .25rem; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.ftot__nums div { display: flex; justify-content: space-between; padding: .2rem .6rem; color: #d7dae3; }
+.ftot__nums .g { background: var(--pink); color: #fff; font-weight: 700; font-size: 1.1rem; border-radius: 10px; padding: .6rem .8rem; margin-top: .3rem; }
