@@ -5,11 +5,11 @@
  */
 window.HDZ_SECCIONES = {
   manifiesto: false, // frase grande que se ilumina al bajar
-  momentos: false,   // polaroids sobre la mesa
-  sobreMi: false,    // sobre mí
+  momentos: true,   // polaroids sobre la mesa
+  sobreMi: true,    // sobre mí
   servicios: false,  // fotos colgadas del hilo
-  contacto: false,   // «Hablemos» + botón «Cotizar» del menú
+  contacto: true,   // «Hablemos» + botón «Cotizar» del menú
   agenda: false,     // próximos eventos (pendiente de habilitar)
   blog: false,       // crónicas de conciertos y partidos (pendiente de habilitar)
-  whatsapp: false,   // botón flotante de WhatsApp (pendiente de habilitar)
+  whatsapp: true,    // botón flotante de WhatsApp
 };
