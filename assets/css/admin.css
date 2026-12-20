@@ -387,3 +387,10 @@
 .kp--link { cursor: pointer; }
 .kp--link:hover { border-color: rgba(240,74,114,.45); }
 @media (max-width: 1180px) { .dsh__grid--3 { grid-template-columns: minmax(0, 1fr); } }
+
+/* Indicador de privacidad */
+.priv { display: inline-flex; align-items: center; gap: .45rem; margin: 0 0 1rem; padding: .4rem .8rem .4rem .6rem; border-radius: 999px;
+  background: rgba(255,255,255,.04); border: 1px solid var(--line); font-size: .78rem; color: var(--muted); }
+.priv svg { width: 14px; height: 14px; color: #49e3b3; flex: none; }
+.priv b { color: #e4e6ee; font-weight: 600; }
+.priv span::before { content: "·"; margin-right: .45rem; color: rgba(255,255,255,.25); }

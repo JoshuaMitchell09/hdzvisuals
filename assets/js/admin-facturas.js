@@ -229,8 +229,7 @@ ${d.estado === "anulada" ? '<div class="anulada-sello">ANULADA</div>' : ""}
     $("#content").innerHTML = `
       ${fd.error ? `<div class="adm__card adm__card--warn">No se pudieron cargar las facturas: ${esc(fd.error)}</div>` : ""}
       ${H.privadoPendiente ? '<div class="adm__card adm__card--warn">Supabase todavía no tiene las tablas de facturas (falta correr <b>supabase/setup.sql</b>). Mientras tanto se guardan <b>en este navegador</b>; cuando las tablas existan, te voy a ofrecer subirlas.</div>' : ""}
-      <div class="adm__card adm__card--priv">🔒 Facturas y cotizaciones son <b>privadas</b>. ${H.remotoPrivado ? "Se guardan <b>en línea</b> (Supabase), solo vos las podés leer." : "Se guardan <b>solo en este navegador</b>."}
-        Son documentos de cobro con tu marca; si estás inscrito en Hacienda, la factura electrónica oficial se emite en su sistema y acá podés anotar su número.</div>
+      <p class="priv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><b>Privado</b><span>${H.remotoPrivado ? "Sincronizado en todos tus dispositivos" : "Guardado en este navegador"}</span></p>
       ${faltaEmisor ? `<div class="adm__card adm__card--warn">Completá tus datos (nombre y cédula) para que salgan en las facturas. <button class="abtn abtn--sm" id="irConfig">Completar datos →</button></div>` : ""}
       <div class="kpis">
         <div class="kpi ${pend.length ? "kpi--alerta" : ""}"><small>Sin pagar</small><b>${G().dinero(sumar(pend))}</b><span>${pend.length} ${pend.length === 1 ? "factura emitida" : "facturas emitidas"}</span></div>
@@ -245,6 +244,7 @@ ${d.estado === "anulada" ? '<div class="anulada-sello">ANULADA</div>' : ""}
             <button class="abtn abtn--sm" id="cfg">⚙ Mis datos</button>
           </span>
         </h3>
+        <p class="help">Facturas proforma y cotizaciones con tu marca. Si emitís la factura electrónica en Hacienda, podés anotar su número dentro de cada factura.</p>
         <div class="adm__row periodos">
           ${[["todas", "Todas"], ["enviada", "Sin pagar"], ["pagada", "Pagadas"], ["borrador", "Borradores"], ["anulada", "Anuladas"], ["cotizaciones", "Cotizaciones"]]
             .map(([k, v]) => `<button class="filter ${filtro === k ? "is-active" : ""}" data-fil="${k}">${v}</button>`).join("")}

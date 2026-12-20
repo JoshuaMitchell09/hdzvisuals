@@ -703,7 +703,7 @@
     $("#content").innerHTML = `
       ${c.error ? `<div class="adm__card adm__card--warn">No se pudo cargar la contabilidad: ${esc(c.error)}</div>` : ""}
       ${H.privadoPendiente ? '<div class="adm__card adm__card--warn">Supabase todavía no tiene las tablas de contabilidad (falta correr <b>supabase/setup.sql</b>). Mientras tanto todo se guarda <b>en este navegador</b>; cuando las tablas existan, te voy a ofrecer subirlo.</div>' : ""}
-      <div class="adm__card adm__card--priv">🔒 Esta sección es <b>privada</b>: no aparece en la página ni en el zip para publicar. ${H.remotoPrivado ? "Se guarda <b>en línea</b> (Supabase), en una tabla que solo vos podés leer, y la ves desde cualquier dispositivo." : "Se guarda <b>solo en este navegador</b>: descargá un respaldo de vez en cuando (abajo)."}</div>
+      <p class="priv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><b>Privado</b><span>${H.remotoPrivado ? "Sincronizado en todos tus dispositivos" : "Guardado en este navegador · descargá un respaldo de vez en cuando"}</span></p>
       <div class="adm__row periodos">
         ${[["mes", "Este mes"], ["anio", "Este año"], ["todo", "Todo"], ...anios.filter((a) => a !== String(new Date().getFullYear())).map((a) => [a, a])].map(([k, v]) => `<button class="filter ${periodo === k ? "is-active" : ""}" data-per="${k}">${v}</button>`).join("")}
       </div>
