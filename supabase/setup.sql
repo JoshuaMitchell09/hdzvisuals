@@ -116,3 +116,6 @@ create policy "facturas: solo admin inserta" on public.facturas
 drop policy if exists "facturas: solo admin edita" on public.facturas;
 create policy "facturas: solo admin edita" on public.facturas
   for update to authenticated using (public.es_admin()) with check (public.es_admin());
+
+-- 6) Que Supabase vea las tablas y funciones nuevas de inmediato
+notify pgrst, 'reload schema';
