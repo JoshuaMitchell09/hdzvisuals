@@ -360,3 +360,12 @@
 .tl__what small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dc--chart #chartDash { flex: 1; display: flex; align-items: flex-end; }
 .dc--chart #chartDash .chart { width: 100%; }
+
+/* Menú del panel en celular: todas las opciones a la vista (sin deslizar) */
+@media (max-width: 800px) {
+  .adm__side { max-height: 46vh; }
+  .adm__nav { flex-wrap: wrap; overflow-x: visible; overflow-y: auto; gap: .35rem; padding-bottom: .7rem; }
+  .adm__item { padding: .5rem .75rem; font-size: .85rem; background: rgba(255,255,255,.04); }
+  .adm__item.is-on { box-shadow: inset 0 0 0 1px rgba(240,74,114,.5); }
+  .adm__status { display: none; }
+}

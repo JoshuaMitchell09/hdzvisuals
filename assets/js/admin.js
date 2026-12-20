@@ -229,7 +229,7 @@ const ADMIN_PIN = "hdz2026";
           <nav class="adm__nav">
             <p class="adm__group">Gestión</p>
             ${[["dashboard", "Dashboard", ""], ["blog", "Blog", (data.blog || []).length], ["agenda", "Agenda", (data.eventos || []).filter((e) => e.fecha >= new Date().toISOString().slice(0, 10)).length], ["conta", "Contabilidad", "lock"], ["facturas", "Facturas", "lock"]]
-              .map(([k, t, n]) => `<button class="adm__item ${sel.tipo === k ? "is-on" : ""}" data-pag="${k}">${navi(k)}${t}${n === "lock" ? `<em class="adm__lock" title="Privado">${navi("candado")}</em>` : n !== "" ? ` <em>${n}</em>` : ""}</button>`).join("")}
+              .map(([k, t, n]) => `<button class="adm__item ${sel.tipo === k ? "is-on" : ""}" data-pag="${k}">${navi(k)}${t}${n !== "" && n !== "lock" ? ` <em>${n}</em>` : ""}</button>`).join("")}
             <p class="adm__group">Inicio</p>
             <button class="adm__item ${sel.tipo === "intro" ? "is-on" : ""}" data-go="intro">${navi("intro")}Videos de intro <em>${(data.intros || []).length || (data.intro ? 1 : 0)}</em></button>
             <button class="adm__item ${sel.tipo === "secciones" ? "is-on" : ""}" data-sec>${navi("secciones")}Secciones del sitio</button>
