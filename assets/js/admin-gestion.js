@@ -17,14 +17,74 @@
 
   /* ---------- Contabilidad: carga y guardado (privado) ---------- */
   let conta = null;
+  // ¿Hay sesión para leer los datos privados en línea? (si no hay Supabase, siempre sí)
+  async function sesionPrivada() {
+    if (!H.remotoPrivado) return true;
+    try { return !!(await H.auth.usuario()); } catch { return false; }
+  }
   async function cargarConta() {
     if (!conta) {
-      try { conta = await H.conta.cargar(); } catch (e) { console.error(e); conta = { movimientos: [], error: e.message }; }
-      conta.movimientos = conta.movimientos || [];
+      if (!(await sesionPrivada())) return { movimientos: [], sinSesion: true };
+      let c;
+      try { c = (await H.conta.cargar()) || { movimientos: [] }; }
+      catch (e) { console.error(e); return { movimientos: [], error: e.message }; } // no se guarda en caché: evita pisar los datos en línea
+      c.movimientos = c.movimientos || [];
+      // Primera vez en línea: ofrecer subir lo que había en este navegador
+      if (H.remotoPrivado && !c.movimientos.length) {
+        const local = await H.conta.cargarLocal();
+        const n = local?.movimientos?.length || 0;
+        if (n && confirm(`Encontré ${n} ${n === 1 ? "registro" : "registros"} de contabilidad guardados en este navegador.\n\n¿Subirlos a tu cuenta en línea para verlos desde cualquier dispositivo?`)) {
+          c.movimientos = local.movimientos;
+          try { await H.conta.guardar({ movimientos: c.movimientos }); } catch (e) { alert("No se pudieron subir: " + e.message); }
+        }
+      }
+      conta = c;
     }
     return conta;
   }
+  // Formulario de inicio de sesión para Contabilidad y Facturas (Supabase)
+  function loginPrivado(cont, onOk, motivo = "") {
+    const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[x]));
+    cont.innerHTML = `
+      <div class="adm__card lp">
+        <div class="lp__ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+        <h3>Tus finanzas están guardadas en línea</h3>
+        <p class="help">Iniciá sesión con tu correo y contraseña de Supabase para ver tu contabilidad y tus facturas desde cualquier dispositivo. Solo se pide una vez por dispositivo.</p>
+        <form class="lp__form">
+          <input type="email" class="lpEmail" placeholder="Correo" autocomplete="username" required />
+          <input type="password" class="lpPass" placeholder="Contraseña" autocomplete="current-password" required />
+          <p class="err lpErr">${esc(motivo)}</p>
+          <button class="abtn abtn--pink" type="submit">Iniciar sesión</button>
+        </form>
+      </div>`;
+    const f = cont.querySelector(".lp__form");
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = f.querySelector("button");
+      btn.disabled = true;
+      f.querySelector(".lpErr").textContent = "";
+      try {
+        await H.auth.entrar(f.querySelector(".lpEmail").value.trim(), f.querySelector(".lpPass").value);
+        resetPrivado();
+        onOk();
+      } catch (err) {
+        const msg = /fetch|network|Failed/i.test(err.message) ? "No se pudo conectar con Supabase. Revisá que el proyecto esté activo." : err.message;
+        f.querySelector(".lpErr").textContent = msg;
+        btn.disabled = false;
+      }
+    });
+    setTimeout(() => f.querySelector(".lpEmail")?.focus(), 50);
+  }
+  function resetPrivado() { conta = null; H._facturasReset && H._facturasReset(); }
+  H.resetPrivado = resetPrivado;
+  function errorPrivado(cont, ctx, tipo, msg) {
+    cont.innerHTML = `<div class="adm__card adm__card--warn"><b>No se pudo conectar con tus datos en línea.</b><br>${String(msg).replace(/</g, "&lt;")}<br><br>
+      Si es la primera vez en varios días, entrá a supabase.com y tocá <b>Restore project</b>: el plan gratis pausa los proyectos sin uso.
+      <div class="adm__row" style="margin-top:.8rem"><button class="abtn abtn--sm" id="reintentar">Reintentar</button></div></div>`;
+    cont.querySelector("#reintentar").addEventListener("click", () => { resetPrivado(); ctx.ir({ tipo }); });
+  }
   async function guardarConta(ctx, msg) {
+    if (!conta) { alert("Tus datos de contabilidad no están cargados; no se guardó nada."); return; }
     try { await H.conta.guardar({ movimientos: conta.movimientos }); if (msg) ctx.avisar(msg); }
     catch (e) { alert("No se pudo guardar la contabilidad: " + e.message); }
   }
@@ -126,8 +186,10 @@
     $("#crumbs").innerHTML = `<p class="adm__crumbs">Panel</p><h2>Dashboard</h2>`;
     $("#content").innerHTML = `<div class="dsh-skel"><span></span><span></span><span></span><span></span></div>`;
     const c = await cargarConta();
+    const sinFin = !!(c.sinSesion || c.error);
     let fdocs = [];
-    try { fdocs = ((await H.facturasDB.cargar()) || {}).docs || []; } catch (e) { /* sin facturas */ }
+    if (!sinFin) { try { fdocs = ((await H.facturasDB.cargar()) || {}).docs || []; } catch (e) { /* sin facturas */ } }
+    const din = (v) => (sinFin ? "—" : dinero(v));
 
     const ahora = new Date(), hoy = hoyISO();
     const claveMes = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -172,6 +234,7 @@
 
     $("#content").innerHTML = `
       <section class="dsh">
+        ${sinFin ? `<div class="dsh__aviso"><span>${c.error ? "No se pudo conectar con tus finanzas en línea." : "Tus finanzas están guardadas en línea: iniciá sesión para verlas en el dashboard."}</span><button class="abtn abtn--sm abtn--pink" data-ir="conta">${c.error ? "Ver detalle" : "Iniciar sesión"}</button></div>` : ""}
         <header class="dsh__hero">
           <div>
             <p class="dsh__fecha">${esc(fechaHoy)}</p>
@@ -188,19 +251,19 @@
           <article class="kp">
             <span class="kp__ico">${ico("money")}</span>
             <p class="kp__lbl">Ganancia neta · ${MESES_LARGOS[ahora.getMonth()]}</p>
-            <p class="kp__val">${dinero(netoMes)}</p>
-            <p class="kp__sub">${delta(netoMes, netoPrev)}</p>
+            <p class="kp__val">${din(netoMes)}</p>
+            <p class="kp__sub">${sinFin ? "Iniciá sesión para verla" : delta(netoMes, netoPrev)}</p>
           </article>
           <article class="kp">
             <span class="kp__ico">${ico("trend")}</span>
             <p class="kp__lbl">Ingresos ${ahora.getFullYear()}</p>
-            <p class="kp__val">${dinero(anio.ingresos)}</p>
+            <p class="kp__val">${din(anio.ingresos)}</p>
             <p class="kp__sub">${anio.eventos} ${anio.eventos === 1 ? "trabajo" : "trabajos"} · neto ${dinero(anio.ingresos - anio.gastos)}</p>
           </article>
           <article class="kp ${porCobrar ? "kp--alerta" : ""}">
             <span class="kp__ico">${ico("clock")}</span>
             <p class="kp__lbl">Por cobrar</p>
-            <p class="kp__val">${dinero(porCobrar)}</p>
+            <p class="kp__val">${din(porCobrar)}</p>
             <p class="kp__sub">${pend.length ? `${pend.length} ${pend.length === 1 ? "pago pendiente" : "pagos pendientes"}` : "Todo al día"}${factVencidas.length ? ` · <b class="txt-warn">${factVencidas.length} ${factVencidas.length === 1 ? "vencida" : "vencidas"}</b>` : ""}</p>
           </article>
           <article class="kp">
@@ -214,7 +277,7 @@
         <div class="dsh__grid">
           <article class="dc dc--chart">
             <header class="dc__head">
-              <div><h3>Ingresos por mes</h3><p class="dc__meta">${dinero(totalRango)} en los últimos ${rangoDash} meses · promedio ${dinero(totalRango / rangoDash)}</p></div>
+              <div><h3>Ingresos por mes</h3><p class="dc__meta">${sinFin ? "Iniciá sesión para ver tus ingresos" : `${dinero(totalRango)} en los últimos ${rangoDash} meses · promedio ${dinero(totalRango / rangoDash)}`}</p></div>
               <div class="seg">${[6, 12].map((n) => `<button class="${rangoDash === n ? "is-on" : ""}" data-rango="${n}">${n} meses</button>`).join("")}</div>
             </header>
             <div id="chartDash"></div>
@@ -277,7 +340,7 @@
         </div>
       </section>`;
 
-    barras($("#chartDash"), datosMes, { alto: 300 });
+    barras($("#chartDash"), datosMes, { alto: 300, vacio: sinFin ? "Tus ingresos aparecen aquí al iniciar sesión." : "Todavía no hay ingresos registrados." });
     barrasH($("#porTipo"), porTipo);
     const on = (sel, fn) => $("#content").querySelectorAll(sel).forEach((b) => b.addEventListener("click", () => fn(b)));
     on("[data-rango]", (b) => { rangoDash = +b.dataset.rango; ctx.ir({ tipo: "dashboard" }); });
@@ -509,6 +572,8 @@
     $("#crumbs").innerHTML = `<p class="adm__crumbs">Privado · no se publica</p><h2>Contabilidad</h2>`;
     $("#content").innerHTML = `<p class="adm__crumbs">Cargando…</p>`;
     const c = await cargarConta();
+    if (c.sinSesion) return loginPrivado($("#content"), () => ctx.ir({ tipo: "conta", prefill: sel.prefill }));
+    if (c.error) return errorPrivado($("#content"), ctx, "conta", c.error);
     const editando = sel.id && c.movimientos.find((m) => m.id === sel.id);
     const m0 = editando || { fecha: hoyISO(), concepto: "", eventoId: "", cliente: "", categoria: "concierto", ingreso: "", gasto: "", estado: "pagado", metodo: "SINPE Móvil", nota: "", ...(sel.prefill || {}) };
     const anios = [...new Set(c.movimientos.map((m) => (m.fecha || "").slice(0, 4)).filter(Boolean))].sort().reverse();
@@ -631,7 +696,7 @@
   }
 
   // Funciones compartidas con admin-facturas.js
-  H._gestion = { cargarConta, guardarConta, dinero, fechaCorta, hoyISO, num, descargar, TIPOS_EV, METODOS };
+  H._gestion = { loginPrivado, errorPrivado, cargarConta, guardarConta, dinero, fechaCorta, hoyISO, num, descargar, TIPOS_EV, METODOS };
 
   H.adminPaginas = { dashboard, blog, agenda, conta: contabilidad };
 })();

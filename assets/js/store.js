@@ -67,7 +67,11 @@ window.HDZ = window.HDZ || {};
   /* ---------- Supabase ---------- */
   const CFG = window.HDZ_CONFIG || {};
   const BUCKET = CFG.BUCKET || "portafolio";
-  H.modo = CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY ? "supabase" : "local";
+  const hayRemoto = !!(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY);
+  // Contabilidad y facturas en línea si hay Supabase configurado
+  H.remotoPrivado = hayRemoto;
+  // Portafolio en Supabase solo si NO está en modo «solo privado»
+  H.modo = hayRemoto && !CFG.SUPABASE_SOLO_PRIVADO ? "supabase" : "local";
   let sbp;
   H.sb = () =>
     sbp ||
@@ -211,8 +215,9 @@ window.HDZ = window.HDZ || {};
   // Modo local: se guarda solo en este navegador (IndexedDB, clave aparte).
   // Modo Supabase: tabla «contabilidad» que solo el administrador puede leer.
   H.conta = {
+    cargarLocal: async () => { try { return await idb.get("estado", "contabilidad"); } catch { return null; } },
     async cargar() {
-      if (H.modo === "supabase") {
+      if (H.remotoPrivado) {
         const sb = await H.sb();
         const { data, error } = await sb.from("contabilidad").select("data").eq("id", 1).maybeSingle();
         if (error) throw new Error(error.message);
@@ -221,7 +226,7 @@ window.HDZ = window.HDZ || {};
       return (await idb.get("estado", "contabilidad")) || { movimientos: [] };
     },
     async guardar(c) {
-      if (H.modo === "supabase") {
+      if (H.remotoPrivado) {
         const sb = await H.sb();
         const { error } = await sb.from("contabilidad").upsert({ id: 1, data: c, updated_at: new Date().toISOString() });
         if (error) throw new Error(error.message);
@@ -233,8 +238,9 @@ window.HDZ = window.HDZ || {};
 
   /* ---------- Facturas y cotizaciones (PRIVADO: nunca se publica) ---------- */
   H.facturasDB = {
+    cargarLocal: async () => { try { return await idb.get("estado", "facturas"); } catch { return null; } },
     async cargar() {
-      if (H.modo === "supabase") {
+      if (H.remotoPrivado) {
         const sb = await H.sb();
         const { data, error } = await sb.from("facturas").select("data").eq("id", 1).maybeSingle();
         if (error) throw new Error(error.message);
@@ -243,7 +249,7 @@ window.HDZ = window.HDZ || {};
       return (await idb.get("estado", "facturas")) || null;
     },
     async guardar(f) {
-      if (H.modo === "supabase") {
+      if (H.remotoPrivado) {
         const sb = await H.sb();
         const { error } = await sb.from("facturas").upsert({ id: 1, data: f, updated_at: new Date().toISOString() });
         if (error) throw new Error(error.message);

@@ -27,9 +27,26 @@
     clientes: [],
     docs: [],
   });
+  H._facturasReset = () => { fd = null; };
   async function cargar() {
     if (!fd) {
-      try { fd = (await H.facturasDB.cargar()) || BASE(); } catch (e) { console.error(e); fd = BASE(); fd.error = e.message; }
+      if (H.remotoPrivado) {
+        let ok = false;
+        try { ok = !!(await H.auth.usuario()); } catch { ok = false; }
+        if (!ok) return { sinSesion: true, docs: [] };
+      }
+      let r;
+      try { r = await H.facturasDB.cargar(); } catch (e) { console.error(e); return { error: e.message, docs: [] }; } // sin caché: no pisar lo que hay en línea
+      // Primera vez en línea: ofrecer subir lo guardado en este navegador
+      if (H.remotoPrivado && !(r && (r.docs || []).length)) {
+        const local = await H.facturasDB.cargarLocal();
+        const n = local?.docs?.length || 0;
+        if (n && confirm(`Encontré ${n} ${n === 1 ? "factura/cotización" : "facturas y cotizaciones"} guardadas en este navegador.\n\n¿Subirlas a tu cuenta en línea?`)) {
+          r = local;
+          try { await H.facturasDB.guardar(local); } catch (e) { alert("No se pudieron subir: " + e.message); }
+        }
+      }
+      fd = r || BASE();
       const b = BASE();
       fd.emisor = { ...b.emisor, ...(fd.emisor || {}) };
       fd.siguiente = { ...b.siguiente, ...(fd.siguiente || {}) };
@@ -39,6 +56,7 @@
     return fd;
   }
   async function guardar(ctx, msg) {
+    if (!fd) { alert("Tus facturas no están cargadas; no se guardó nada."); return; }
     try { const { error, ...limpio } = fd; await H.facturasDB.guardar(limpio); if (msg) ctx.avisar(msg); }
     catch (e) { alert("No se pudieron guardar las facturas: " + e.message); }
   }
@@ -189,7 +207,9 @@ ${d.estado === "anulada" ? '<div class="anulada-sello">ANULADA</div>' : ""}
     const { $ } = ctx;
     $("#crumbs").innerHTML = `<p class="adm__crumbs">Privado · no se publica</p><h2>Facturas</h2>`;
     $("#content").innerHTML = `<p class="adm__crumbs">Cargando…</p>`;
-    await cargar();
+    const r = await cargar();
+    if (r.sinSesion) return G().loginPrivado($("#content"), () => ctx.ir(sel));
+    if (r.error) return G().errorPrivado($("#content"), ctx, "facturas", r.error);
     if (sel.nuevo) return nuevoDoc(ctx, sel.nuevoTipo || "factura", sel.prefill);
     if (sel.config) return config(ctx);
     const d = sel.id && fd.docs.find((x) => x.id === sel.id);

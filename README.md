@@ -72,3 +72,12 @@ python3 generar-portafolio.py --reducir
 python3 -m http.server 8000
 ```
 y abrir http://localhost:8000
+
+## Contabilidad y facturas en línea (Supabase)
+
+`assets/js/config.js` tiene Supabase activado con `SUPABASE_SOLO_PRIVADO: true`:
+- **Contabilidad y Facturas** se guardan en Supabase (tablas privadas, solo el administrador puede leerlas) y se ven desde cualquier dispositivo.
+- El **portafolio y la galería** siguen usando lo publicado en el sitio (`assets/portafolio.js`).
+- Al panel se entra con el código; la primera vez que se abre Contabilidad o Facturas en un dispositivo, pide el correo y la contraseña de Supabase.
+- Si el proyecto de Supabase está pausado (plan gratis, tras una semana sin uso), entrá a supabase.com y tocá **Restore project**.
+- Las tablas se crean con las secciones 4 y 5 de `supabase/setup.sql`.

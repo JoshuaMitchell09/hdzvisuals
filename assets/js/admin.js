@@ -267,7 +267,11 @@ const ADMIN_PIN = "hdz2026";
     $("#exportar")?.addEventListener("click", exportar);
     $("#ayuda")?.addEventListener("click", ayuda);
     $("#descartar")?.addEventListener("click", descartar);
-    $("#salirLocal")?.addEventListener("click", () => { sessionStorage.removeItem("hdz-admin"); cerrar(); avisar("Sesión cerrada"); });
+    $("#salirLocal")?.addEventListener("click", async () => {
+      sessionStorage.removeItem("hdz-admin");
+      if (H.remotoPrivado) { try { await H.auth.salir(); } catch (e) { /* sin conexión */ } H.resetPrivado && H.resetPrivado(); }
+      cerrar(); avisar("Sesión cerrada");
+    });
     $("#respaldo")?.addEventListener("click", respaldo);
     $("#salir")?.addEventListener("click", async () => { await H.auth.salir(); usuario = null; cerrar(); avisar("Sesión cerrada"); });
     if (sb) H.localGuardado().then((l) => { if (l && $("#migrar")) { $("#migrar").hidden = false; $("#migrar").onclick = () => migrar(l); } });

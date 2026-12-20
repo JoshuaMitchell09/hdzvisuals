@@ -10,8 +10,11 @@
  * Si se dejan vacíos, la página funciona en modo local (todo se guarda en el navegador).
  */
 window.HDZ_CONFIG = {
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: "",
+  SUPABASE_URL: "https://yuogvbyafoagwqbzpoox.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_IYMgIDs4zPuaR67JcOXH1w_wh0rNv5u",
+  // true = Supabase se usa SOLO para Contabilidad y Facturas (privadas, en línea).
+  //        El portafolio y la galería siguen usando lo publicado en el sitio.
+  SUPABASE_SOLO_PRIVADO: true,
   BUCKET: "portafolio",
   // WhatsApp con código de Costa Rica (506) + número, sin espacios ni signos
   WHATSAPP: "50660412361",
