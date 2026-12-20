@@ -111,7 +111,7 @@ const ADMIN_PIN = "hdz2026";
       </div>`;
     $("#loginForm").addEventListener("submit", (e) => {
       e.preventDefault();
-      if ($("#pin").value === ADMIN_PIN) { sessionStorage.setItem("hdz-admin", "ok"); pintar(); }
+      if ($("#pin").value === ADMIN_PIN) { sessionStorage.setItem("hdz-admin", "ok"); try { localStorage.setItem("hdz-no-medir", "1"); } catch (e) { /* */ } pintar(); }
       else { $("#err").textContent = "Código incorrecto"; $("#pin").select(); }
     });
     $("#cancel").addEventListener("click", cerrar);
@@ -209,6 +209,7 @@ const ADMIN_PIN = "hdz2026";
     facturas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
     intro: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/>',
     secciones: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    stats: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     candado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   };
   const navi = (k) => `<svg class="adm__ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAVI[k]}</svg>`;
@@ -228,7 +229,7 @@ const ADMIN_PIN = "hdz2026";
           <div class="adm__brand"><img src="assets/img/logo-icono.png" alt="" /><div>HDZVisuals<small>ADMINISTRACIÓN</small></div></div>
           <nav class="adm__nav">
             <p class="adm__group">Gestión</p>
-            ${[["dashboard", "Dashboard", ""], ["blog", "Blog", (data.blog || []).length], ["agenda", "Agenda", (data.eventos || []).filter((e) => e.fecha >= new Date().toISOString().slice(0, 10)).length], ["conta", "Contabilidad", "lock"], ["facturas", "Facturas", "lock"]]
+            ${[["dashboard", "Dashboard", ""], ["blog", "Blog", (data.blog || []).length], ["agenda", "Agenda", (data.eventos || []).filter((e) => e.fecha >= new Date().toISOString().slice(0, 10)).length], ["conta", "Contabilidad", "lock"], ["facturas", "Facturas", "lock"], ["stats", "Estadísticas", ""]]
               .map(([k, t, n]) => `<button class="adm__item ${sel.tipo === k ? "is-on" : ""}" data-pag="${k}">${navi(k)}${t}${n !== "" && n !== "lock" ? ` <em>${n}</em>` : ""}</button>`).join("")}
             <p class="adm__group">Inicio</p>
             <button class="adm__item ${sel.tipo === "intro" ? "is-on" : ""}" data-go="intro">${navi("intro")}Videos de intro <em>${(data.intros || []).length || (data.intro ? 1 : 0)}</em></button>

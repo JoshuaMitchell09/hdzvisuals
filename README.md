@@ -93,3 +93,11 @@ y abrir http://localhost:8000
 - Al panel se entra con el código; la primera vez que se abre Contabilidad o Facturas en un dispositivo, pide el correo y la contraseña de Supabase.
 - Si el proyecto de Supabase está pausado (plan gratis, tras una semana sin uso), entrá a supabase.com y tocá **Restore project**.
 - Las tablas se crean con las secciones 4 y 5 de `supabase/setup.sql`.
+
+## Estadísticas de visitas
+
+`assets/js/visitas.js` registra en Supabase (tabla `visitas`, sección 7 de `supabase/setup.sql`)
+cada visita, qué artistas o crónicas se abren, de dónde llegan, el tipo de dispositivo y los
+clics a WhatsApp o pedidos de cotización. Sin cookies ni datos personales; no cuenta las visitas
+desde los dispositivos donde se entró al panel, ni las pruebas locales (solo cuenta en https;
+para probar localmente, agregá `?medir=1` a la dirección). Se ve en el panel → **Estadísticas**.

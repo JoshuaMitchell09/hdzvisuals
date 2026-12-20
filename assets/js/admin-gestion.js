@@ -119,7 +119,7 @@
   }
 
   /* ---------- Gráfico de barras (una serie, sin leyenda, tooltip al pasar) ---------- */
-  function barras(cont, datos, { vacio = "Todavía no hay ingresos registrados.", alto = 230 } = {}) {
+  function barras(cont, datos, { vacio = "Todavía no hay ingresos registrados.", alto = 230, fmt = null, tipHtml = null, cada = 1 } = {}) {
     const W = 640, Hh = alto, L = 64, R = 12, T = 22, B = 28;
     const max = Math.max(...datos.map((d) => d.valor), 0);
     if (!max) { cont.innerHTML = `<p class="chart__empty">${vacio}</p>`; return; }
@@ -127,7 +127,7 @@
     const top = Math.ceil(max / paso) * paso;
     const y = (v) => T + (Hh - T - B) * (1 - v / top);
     const banda = (W - L - R) / datos.length, ancho = Math.min(46, banda * 0.62);
-    const corto = (v) => v >= 1e6 ? `₡${(v / 1e6).toFixed(v % 1e6 ? 1 : 0)}M` : v >= 1e3 ? `₡${Math.round(v / 1e3)}k` : `₡${v}`;
+    const corto = fmt || ((v) => v >= 1e6 ? `₡${(v / 1e6).toFixed(v % 1e6 ? 1 : 0)}M` : v >= 1e3 ? `₡${Math.round(v / 1e3)}k` : `₡${v}`);
     let g = "";
     for (let v = 0; v <= top + 1e-9; v += paso) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="chart__grid"/><text x="${L - 8}" y="${y(v) + 4}" class="chart__ax" text-anchor="end">${corto(v)}</text>`;
     const ultimoConDato = datos.map((d) => d.valor > 0).lastIndexOf(true);
@@ -135,7 +135,7 @@
       const cx = L + banda * i + banda / 2, x = cx - ancho / 2, yy = y(d.valor), h = Math.max(0, Hh - B - yy), r = Math.min(4, h);
       const barra = d.valor > 0 ? `<path class="chart__bar" d="M${x},${Hh - B} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + ancho - r} Q${x + ancho},${yy} ${x + ancho},${yy + r} V${Hh - B} Z"/>` : "";
       const etiqueta = i === ultimoConDato ? `<text x="${cx}" y="${yy - 7}" class="chart__val" text-anchor="middle">${corto(d.valor)}</text>` : "";
-      return `<g class="chart__col" data-i="${i}">${barra}${etiqueta}<text x="${cx}" y="${Hh - 8}" class="chart__ax" text-anchor="middle">${d.label}</text><rect x="${L + banda * i}" y="${T}" width="${banda}" height="${Hh - T - B}" fill="transparent"/></g>`;
+      return `<g class="chart__col" data-i="${i}">${barra}${etiqueta}${i % cada === 0 || i === datos.length - 1 ? `<text x="${cx}" y="${Hh - 8}" class="chart__ax" text-anchor="middle">${d.label}</text>` : ""}<rect x="${L + banda * i}" y="${T}" width="${banda}" height="${Hh - T - B}" fill="transparent"/></g>`;
     }).join("");
     cont.innerHTML = `<div class="chart"><svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Ingresos por mes">${g}<line x1="${L}" x2="${W - R}" y1="${Hh - B}" y2="${Hh - B}" class="chart__base"/>${marcas}</svg><div class="chart__tip" hidden></div></div>`;
     const tip = cont.querySelector(".chart__tip"), svg = cont.querySelector("svg");
@@ -143,7 +143,7 @@
       c.addEventListener("mouseenter", () => {
         const d = datos[+c.dataset.i];
         svg.classList.add("is-hover"); c.classList.add("is-on");
-        tip.innerHTML = `<b>${d.label} ${d.clave.slice(0, 4)}</b><span>Ingresos: ${dinero(d.valor)}</span><span>Ganancia neta: ${dinero(d.neto)}</span><span>${d.n} ${d.n === 1 ? "registro" : "registros"}</span>`;
+        tip.innerHTML = tipHtml ? tipHtml(d) : `<b>${d.label} ${d.clave.slice(0, 4)}</b><span>Ingresos: ${dinero(d.valor)}</span><span>Ganancia neta: ${dinero(d.neto)}</span><span>${d.n} ${d.n === 1 ? "registro" : "registros"}</span>`;
         tip.hidden = false;
         const bx = c.getBoundingClientRect(), cx = cont.getBoundingClientRect();
         tip.style.left = Math.min(cx.width - 170, Math.max(0, bx.left - cx.left + bx.width / 2 - 85)) + "px";
@@ -167,20 +167,46 @@
     pin: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2c2.1.7 3.5 2.8 3.5 5.8"/>',
   };
   const ico = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`;
   const MESES_LARGOS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
   let rangoDash = 6;
 
   // Barras horizontales (una serie): ingresos por tipo de trabajo
-  function barrasH(cont, filas) {
+  function barrasH(cont, filas, { fmt = dinero, vacio = "Todavía no hay ingresos este año." } = {}) {
     const max = Math.max(...filas.map((f) => f.valor), 0);
-    if (!max) { cont.innerHTML = '<p class="chart__empty">Todavía no hay ingresos este año.</p>'; return; }
+    if (!max) { cont.innerHTML = `<p class="chart__empty">${vacio}</p>`; return; }
     cont.innerHTML = `<ul class="hbars">${filas.map((f) => `
       <li><span class="hbars__lbl">${f.label}</span>
         <span class="hbars__track"><span class="hbars__fill" style="width:${Math.max(3, (f.valor / max) * 100)}%"></span></span>
-        <span class="hbars__val">${dinero(f.valor)}</span></li>`).join("")}</ul>`;
+        <span class="hbars__val">${fmt(f.valor)}</span></li>`).join("")}</ul>`;
   }
+
+  /* ---------- Visitas (Supabase) ---------- */
+  async function cargarVisitas(dias) {
+    if (!H.remotoPrivado || !(await sesionPrivada())) return { sinSesion: true, filas: [] };
+    try {
+      const sb = await H.sb();
+      const desde = new Date(Date.now() - dias * 864e5).toISOString();
+      const { data, error } = await sb.from("visitas").select("creado,pagina,referente,dispositivo,visitante").gte("creado", desde).order("creado", { ascending: false }).limit(20000);
+      if (error) return { error: error.message, falta: error.code === "PGRST205" || /could not find the table/i.test(error.message || ""), filas: [] };
+      return { filas: data || [] };
+    } catch (e) { return { error: e.message, filas: [] }; }
+  }
+  const resumenVisitas = (filas) => {
+    const inicio = filas.filter((f) => f.pagina === "inicio");
+    return {
+      visitas: inicio.length,
+      unicos: new Set(inicio.map((f) => f.visitante).filter(Boolean)).size,
+      paginas: filas.filter((f) => !f.pagina.startsWith("evento:")).length,
+      whatsapp: filas.filter((f) => f.pagina === "evento:whatsapp").length,
+      cotizaciones: filas.filter((f) => f.pagina === "evento:cotizacion").length,
+    };
+  };
 
   async function dashboard(ctx) {
     const { $, esc, data } = ctx;
@@ -231,6 +257,8 @@
     const totalDoc = (d) => (H.totalFactura ? H.totalFactura(d).total : 0);
     const fmtDoc = (d) => (d.moneda === "USD" ? new Intl.NumberFormat("es-CR", { style: "currency", currency: "USD" }).format(totalDoc(d)) : dinero(totalDoc(d)));
     const datosMes = porMes(c.movimientos, { n: rangoDash });
+    const vis = sinFin ? null : await cargarVisitas(30);
+    const rv = vis && !vis.error && !vis.sinSesion ? resumenVisitas(vis.filas) : null;
     const totalRango = datosMes.reduce((s, d) => s + d.valor, 0);
 
     $("#content").innerHTML = `
@@ -267,12 +295,17 @@
             <p class="kp__val">${din(porCobrar)}</p>
             <p class="kp__sub">${pend.length ? `${pend.length} ${pend.length === 1 ? "pago pendiente" : "pagos pendientes"}` : "Todo al día"}${factVencidas.length ? ` · <b class="txt-warn">${factVencidas.length} ${factVencidas.length === 1 ? "vencida" : "vencidas"}</b>` : ""}</p>
           </article>
-          <article class="kp">
+          ${rv ? `<article class="kp kp--link" data-ir="stats">
+            <span class="kp__ico">${ico("eye")}</span>
+            <p class="kp__lbl">Visitas · 30 días</p>
+            <p class="kp__val">${rv.visitas.toLocaleString("es-CR")}</p>
+            <p class="kp__sub">${rv.unicos.toLocaleString("es-CR")} ${rv.unicos === 1 ? "persona" : "personas"} · ${rv.whatsapp} ${rv.whatsapp === 1 ? "clic" : "clics"} a WhatsApp</p>
+          </article>` : `<article class="kp">
             <span class="kp__ico">${ico("image")}</span>
             <p class="kp__lbl">Portafolio</p>
             <p class="kp__val">${fotos}</p>
             <p class="kp__sub">fotos y videos · ${artistas} artistas · ${publicados} ${publicados === 1 ? "crónica" : "crónicas"}</p>
-          </article>
+          </article>`}
         </div>
 
         <div class="dsh__grid">
@@ -351,6 +384,91 @@
     on("[data-doc-dash]", (b) => ctx.ir({ tipo: "facturas", id: b.dataset.docDash }));
     on("[data-post-dash]", (b) => ctx.ir({ tipo: "blog", id: b.dataset.postDash }));
     on("[data-cobro-dash]", (b) => { const e = prox.find((x) => x.id === b.dataset.cobroDash); ctx.ir({ tipo: "conta", prefill: { fecha: e.fecha, concepto: e.nombre, eventoId: e.id, categoria: e.tipo } }); });
+  }
+
+  /* =========================================================
+   * ESTADÍSTICAS DE VISITAS
+   * ========================================================= */
+  let periodoStats = 30;
+  const ORIGENES = [[/instagram/, "Instagram"], [/facebook|fb\.com/, "Facebook"], [/google\./, "Google"], [/tiktok/, "TikTok"], [/whatsapp|wa\.me/, "WhatsApp"], [/(^|\.)(t\.co|twitter\.com|x\.com)$/, "X / Twitter"], [/youtube|youtu\.be/, "YouTube"], [/bing\.|duckduckgo|yahoo/, "Otros buscadores"]];
+  const origen = (r) => { if (!r) return "Directo o apps"; const o = ORIGENES.find(([re]) => re.test(r)); return o ? o[1] : r; };
+  async function estadisticas(ctx) {
+    const { $, esc, data } = ctx;
+    $("#crumbs").innerHTML = `<p class="adm__crumbs">Privado · sin cookies</p><h2>Estadísticas</h2>`;
+    $("#content").innerHTML = `<div class="dsh-skel"><span></span><span></span><span></span><span></span></div>`;
+    if (!H.remotoPrivado) {
+      $("#content").innerHTML = `<div class="adm__card adm__card--warn">${H.privadoPendiente ? "Supabase todavía no tiene las tablas necesarias: corré <b>supabase/setup.sql</b>." : "Las estadísticas necesitan Supabase configurado en <b>assets/js/config.js</b>."}</div>`;
+      return;
+    }
+    const v = await cargarVisitas(90);
+    if (v.sinSesion) return loginPrivado($("#content"), () => ctx.ir({ tipo: "stats" }));
+    if (v.falta) {
+      $("#content").innerHTML = `<div class="adm__card adm__card--warn"><b>Falta un paso en Supabase.</b><br>Para empezar a medir visitas, corré la <b>sección 7</b> de <b>supabase/setup.sql</b> («Estadísticas de visitas») en el SQL Editor. Desde ese momento se empiezan a contar.</div>`;
+      return;
+    }
+    if (v.error) return errorPrivado($("#content"), ctx, "stats", v.error);
+    const desde = Date.now() - periodoStats * 864e5;
+    const filas = v.filas.filter((f) => new Date(f.creado).getTime() >= desde);
+    const r = resumenVisitas(filas);
+    // visitas por día
+    const dias = [];
+    for (let i = periodoStats - 1; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 864e5);
+      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      dias.push(d.toISOString().slice(0, 10));
+    }
+    const diaLocal = (iso) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+    const porDia = {};
+    filas.filter((f) => f.pagina === "inicio").forEach((f) => { const k = diaLocal(f.creado); porDia[k] = (porDia[k] || 0) + 1; });
+    const serie = dias.map((k) => ({ clave: k, label: `${+k.slice(8)}/${+k.slice(5, 7)}`, valor: porDia[k] || 0 }));
+    // lo más visto (artistas, categorías y crónicas)
+    const nombreDe = (pag) => {
+      const [t, a, b2] = pag.split("/");
+      if (t === "blog") { const post = (data.blog || []).find((x) => x.id === a); return post ? `Crónica: ${post.titulo}` : null; }
+      const cat = data.categorias.find((x) => x.id === a);
+      if (!cat) return null;
+      if (b2) { const art = (cat.artistas || []).find((x) => x.id === b2); return art ? art.nombre : null; }
+      return cat.nombre;
+    };
+    const cuenta = (arr) => Object.entries(arr.reduce((acc, k) => { if (k) acc[k] = (acc[k] || 0) + 1; return acc; }, {})).sort((a, b) => b[1] - a[1]);
+    const masVisto = cuenta(filas.filter((f) => f.pagina.startsWith("c/") || f.pagina.startsWith("blog/")).map((f) => nombreDe(f.pagina))).slice(0, 7);
+    const origenes = cuenta(filas.filter((f) => f.pagina === "inicio").map((f) => origen(f.referente))).slice(0, 6);
+    const disp = cuenta(filas.filter((f) => f.pagina === "inicio").map((f) => ({ movil: "Celular", compu: "Computadora", tablet: "Tablet" }[f.dispositivo] || "Otro")));
+    const totalDisp = disp.reduce((s2, [, n]) => s2 + n, 0) || 1;
+    const nf = (n) => Number(n).toLocaleString("es-CR");
+    const conv = r.visitas ? Math.round(((r.whatsapp + r.cotizaciones) / r.visitas) * 1000) / 10 : 0;
+    $("#content").innerHTML = `
+      <section class="dsh">
+        <div class="adm__row periodos">
+          ${[[7, "7 días"], [30, "30 días"], [90, "90 días"]].map(([n, t]) => `<button class="filter ${periodoStats === n ? "is-active" : ""}" data-per="${n}">${t}</button>`).join("")}
+        </div>
+        <div class="dsh__kpis">
+          <article class="kp"><span class="kp__ico">${ico("eye")}</span><p class="kp__lbl">Visitas</p><p class="kp__val">${nf(r.visitas)}</p><p class="kp__sub">${nf(r.paginas)} páginas vistas</p></article>
+          <article class="kp"><span class="kp__ico">${ico("users")}</span><p class="kp__lbl">Personas</p><p class="kp__val">${nf(r.unicos)}</p><p class="kp__sub">visitantes distintos</p></article>
+          <article class="kp"><span class="kp__ico">${ico("chat")}</span><p class="kp__lbl">Clics a WhatsApp</p><p class="kp__val">${nf(r.whatsapp)}</p><p class="kp__sub">${nf(r.cotizaciones)} ${r.cotizaciones === 1 ? "pedido" : "pedidos"} de cotización</p></article>
+          <article class="kp"><span class="kp__ico">${ico("trend")}</span><p class="kp__lbl">Contacto por visita</p><p class="kp__val">${String(conv).replace(".", ",")} %</p><p class="kp__sub">visitas que terminan en WhatsApp o cotización</p></article>
+        </div>
+        <article class="dc dc--full">
+          <header class="dc__head"><div><h3>Visitas por día</h3><p class="dc__meta">Últimos ${periodoStats} días · cada visita es una persona que abrió la página</p></div></header>
+          <div id="chartVis"></div>
+        </article>
+        <div class="dsh__grid dsh__grid--3">
+          <article class="dc"><header class="dc__head"><div><h3>Lo más visto</h3><p class="dc__meta">Artistas, categorías y crónicas</p></div></header><div id="vMas"></div></article>
+          <article class="dc"><header class="dc__head"><div><h3>De dónde llegan</h3><p class="dc__meta">Enlace desde el que entraron</p></div></header><div id="vOrigen"></div></article>
+          <article class="dc"><header class="dc__head"><div><h3>Dispositivos</h3><p class="dc__meta">Cómo ven tu página</p></div></header><div id="vDisp"></div></article>
+        </div>
+        <p class="help" style="text-align:center">Sin cookies ni datos personales. No se cuentan tus propias visitas desde los dispositivos donde entrás al panel.</p>
+      </section>`;
+    barras($("#chartVis"), serie, {
+      alto: 240, cada: periodoStats <= 7 ? 1 : periodoStats <= 30 ? 5 : 15,
+      fmt: (n) => nf(Math.round(n)), vacio: "Todavía no hay visitas registradas en este período.",
+      tipHtml: (d) => `<b>${esc(fechaCorta(d.clave))}</b><span>${nf(d.valor)} ${d.valor === 1 ? "visita" : "visitas"}</span>`,
+    });
+    const filasH = (arr) => arr.map(([label, valor]) => ({ label: esc(label), valor }));
+    barrasH($("#vMas"), filasH(masVisto), { fmt: nf, vacio: "Todavía nadie abrió un artista o una crónica." });
+    barrasH($("#vOrigen"), filasH(origenes), { fmt: nf, vacio: "Sin datos todavía." });
+    barrasH($("#vDisp"), disp.map(([l, n]) => ({ label: l, valor: n })), { fmt: (n) => `${Math.round((n / totalDisp) * 100)} %`, vacio: "Sin datos todavía." });
+    $("#content").querySelectorAll("[data-per]").forEach((b) => b.addEventListener("click", () => { periodoStats = +b.dataset.per; ctx.ir({ tipo: "stats" }); }));
   }
 
   /* =========================================================
@@ -700,5 +818,5 @@
   // Funciones compartidas con admin-facturas.js
   H._gestion = { loginPrivado, errorPrivado, cargarConta, guardarConta, dinero, fechaCorta, hoyISO, num, descargar, TIPOS_EV, METODOS };
 
-  H.adminPaginas = { dashboard, blog, agenda, conta: contabilidad };
+  H.adminPaginas = { dashboard, blog, agenda, conta: contabilidad, stats: estadisticas };
 })();

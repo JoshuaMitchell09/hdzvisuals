@@ -119,3 +119,27 @@ create policy "facturas: solo admin edita" on public.facturas
 
 -- 6) Que Supabase vea las tablas y funciones nuevas de inmediato
 notify pgrst, 'reload schema';
+
+-- 7) Estadísticas de visitas: cualquiera puede REGISTRAR una visita, solo el administrador puede LEERLAS
+create table if not exists public.visitas (
+  id uuid primary key default gen_random_uuid(),
+  creado timestamptz not null default now(),
+  pagina text not null check (char_length(pagina) <= 120),
+  referente text check (char_length(referente) <= 80),
+  dispositivo text check (dispositivo in ('movil', 'compu', 'tablet')),
+  visitante text check (char_length(visitante) <= 64)
+);
+create index if not exists visitas_creado_idx on public.visitas (creado desc);
+alter table public.visitas enable row level security;
+grant insert on public.visitas to anon, authenticated;
+grant select on public.visitas to authenticated;
+
+drop policy if exists "visitas: cualquiera registra" on public.visitas;
+create policy "visitas: cualquiera registra" on public.visitas
+  for insert to anon, authenticated with check (true);
+
+drop policy if exists "visitas: solo admin lee" on public.visitas;
+create policy "visitas: solo admin lee" on public.visitas
+  for select to authenticated using (public.es_admin());
+
+notify pgrst, 'reload schema';

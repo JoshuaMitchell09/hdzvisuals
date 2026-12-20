@@ -379,3 +379,11 @@
 .lp__form .err { color: #ff7b93; font-size: .8rem; min-height: 1.1em; margin: 0; }
 .adm .lp__form input { font: inherit; font-size: .9rem; color: var(--text); background: rgba(0,0,0,.35); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .85rem; color-scheme: dark; width: 100%; }
 .dsh__aviso { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: .9rem 1.1rem; border-radius: 14px; border: 1px solid rgba(253,208,106,.35); background: rgba(253,208,106,.08); font-size: .88rem; color: #f3e3b6; }
+
+/* Estadísticas */
+.dc--full { grid-column: auto; }
+.dsh__grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dsh__grid--3 > .dc, .dsh__grid--3 > .dc:last-child { grid-column: auto; }
+.kp--link { cursor: pointer; }
+.kp--link:hover { border-color: rgba(240,74,114,.45); }
+@media (max-width: 1180px) { .dsh__grid--3 { grid-template-columns: minmax(0, 1fr); } }
