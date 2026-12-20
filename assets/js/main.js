@@ -19,7 +19,7 @@
     });
   }
   // Crea un <img> o <video> para una referencia (o ilustración si no hay)
-  function medio(ref, { fondo = 0, w = 600, h = 800, autoplay = false, controls = false, lazy = true } = {}) {
+  function medio(ref, { fondo = 0, w = 600, h = 800, autoplay = false, controls = false, lazy = true, full = false } = {}) {
     const url = H.url(ref);
     if (ref && ref.tipo === "video" && url) {
       const v = document.createElement("video");
@@ -36,7 +36,8 @@
     if (lazy) img.loading = "lazy";
     img.decoding = "async";
     img.alt = "";
-    img.src = url || H.escenario(fondo, w, h);
+    const usarMini = !full && w < 1200 && ref && ref.mini;
+    img.src = (usarMini ? ref.mini : url) || H.escenario(fondo, w, h);
     return img;
   }
   const portadaCat = (c) =>
@@ -65,7 +66,7 @@
    * ========================================================= */
   const loader = $("#loader");
   const mensajes = ["Prueba de sonido…", "Encendiendo luces…", "Ajustando el lente…", "¡Showtime!"];
-  const MIN = reduce ? 200 : 1800;
+  const MIN = reduce ? 200 : 1100;
   const t0 = performance.now();
   let cargado = false, datosListos = false;
   window.addEventListener("load", () => (cargado = true));
@@ -361,7 +362,7 @@
       for (let i = 0; i < n; i++) {
         const img = new Image();
         img.loading = "lazy"; img.alt = "";
-        img.src = refs.length ? H.url(refs[i % refs.length]) : H.escenario(i + 60, 300, 400);
+        img.src = refs.length ? (refs[i % refs.length].mini || H.url(refs[i % refs.length])) : H.escenario(i + 60, 300, 400);
         track.appendChild(img);
       }
   }

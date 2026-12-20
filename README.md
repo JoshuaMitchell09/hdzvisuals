@@ -58,6 +58,18 @@ python3 generar-portafolio.py --reducir
   No reemplaza la factura electrónica de Hacienda: se puede anotar su número en cada factura.
 - Blog, Agenda y el botón de WhatsApp vienen **apagados**: se activan en «Secciones del sitio».
 
+## Fotos livianas (miniaturas)
+
+La galería, las polaroids, el collage y los paneles usan versiones WebP livianas
+(`assets/mini/`); la foto original solo se carga al abrirla en grande. Después de
+agregar fotos publicadas, corré:
+
+```bash
+python3 generar-miniaturas.py
+```
+
+(`generar-portafolio.py` ya lo corre solo al final.)
+
 ## Personalizar
 
 - **Foto de perfil:** `assets/img/perfil.jpg`.

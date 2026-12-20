@@ -183,3 +183,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # miniaturas livianas para galerías y collage
+    import subprocess
+    subprocess.run([sys.executable, str(RAIZ / "generar-miniaturas.py")], check=False)
