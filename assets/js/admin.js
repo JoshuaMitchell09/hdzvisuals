@@ -101,9 +101,9 @@ const ADMIN_PIN = "hdz2026";
       <div class="adm alogin">
         <img src="assets/img/logo-icono.png" alt="" />
         <h2>Administrar portafolio</h2>
-        <p>Ingresá tu PIN para agregar fotos, artistas y categorías.</p>
+        <p>Ingresá tu código para entrar a tu perfil y administrar la página.</p>
         <form id="loginForm">
-          <input type="password" id="pin" placeholder="PIN" autocomplete="current-password" autofocus />
+          <input type="password" id="pin" placeholder="Código" autocomplete="current-password" inputmode="text" autofocus />
           <p class="err" id="err"></p>
           <button class="abtn abtn--pink" type="submit">Entrar</button>
           <button class="abtn" type="button" id="cancel">Cancelar</button>
@@ -112,7 +112,7 @@ const ADMIN_PIN = "hdz2026";
     $("#loginForm").addEventListener("submit", (e) => {
       e.preventDefault();
       if ($("#pin").value === ADMIN_PIN) { sessionStorage.setItem("hdz-admin", "ok"); pintar(); }
-      else $("#err").textContent = "PIN incorrecto";
+      else { $("#err").textContent = "Código incorrecto"; $("#pin").select(); }
     });
     $("#cancel").addEventListener("click", cerrar);
     setTimeout(() => $("#pin") && $("#pin").focus(), 50);
@@ -236,7 +236,8 @@ const ADMIN_PIN = "hdz2026";
             <button class="abtn abtn--sm abtn--danger" id="salir">Cerrar sesión</button>` : `
             <button class="abtn abtn--pink" id="exportar">⬇ Descargar para publicar</button>
             <button class="abtn abtn--sm" id="ayuda">¿Cómo publico?</button>
-            ${H.origen === "local" ? '<button class="abtn abtn--sm abtn--danger" id="descartar">Descartar cambios locales</button>' : ""}`}
+            ${H.origen === "local" ? '<button class="abtn abtn--sm abtn--danger" id="descartar">Descartar cambios locales</button>' : ""}
+            <button class="abtn abtn--sm" id="salirLocal">Cerrar sesión</button>`}
           </div>
         </aside>
         <section class="adm__main">
@@ -253,6 +254,7 @@ const ADMIN_PIN = "hdz2026";
     $("#exportar")?.addEventListener("click", exportar);
     $("#ayuda")?.addEventListener("click", ayuda);
     $("#descartar")?.addEventListener("click", descartar);
+    $("#salirLocal")?.addEventListener("click", () => { sessionStorage.removeItem("hdz-admin"); cerrar(); avisar("Sesión cerrada"); });
     $("#respaldo")?.addEventListener("click", respaldo);
     $("#salir")?.addEventListener("click", async () => { await H.auth.salir(); usuario = null; cerrar(); avisar("Sesión cerrada"); });
     if (sb) H.localGuardado().then((l) => { if (l && $("#migrar")) { $("#migrar").hidden = false; $("#migrar").onclick = () => migrar(l); } });
@@ -285,7 +287,7 @@ const ADMIN_PIN = "hdz2026";
       </div>
       <div class="adm__card">
         <h3>¿Cómo vuelvo a entrar a este panel?</h3>
-        <p class="help" style="margin:0">Tocá <b>5 veces seguidas el logo de HDZVisuals del pie de página</b> (abajo de todo), o agregá <b>#admin</b> al final de la dirección. No hay ningún botón visible.</p>
+        <p class="help" style="margin:0">Tocá el botón <b>Perfil</b> del menú (arriba a la derecha) e ingresá tu código. También funciona tocar <b>5 veces el logo del pie de página</b> o agregar <b>#admin</b> a la dirección.</p>
       </div>`;
     $$("[data-k]").forEach((c) => c.addEventListener("change", () => {
       data.secciones = H.secciones(data);

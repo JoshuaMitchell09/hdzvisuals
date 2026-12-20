@@ -514,3 +514,13 @@ body.is-ready .wa-float { transform: none; }
 .filter { background: transparent; border: 1px solid var(--line); color: var(--muted); padding: .5rem 1.15rem; border-radius: 999px; font-size: .86rem; font-weight: 500; transition: .2s; }
 .filter:hover { color: #fff; border-color: rgba(255,255,255,.25); }
 .filter.is-active { background: #fff; color: var(--bg); border-color: #fff; }
+
+/* ===== Botón Perfil (ingreso al panel) ===== */
+.nav__perfil { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem .9rem .45rem .6rem; border-radius: 999px; font-size: .84rem; font-weight: 500;
+  border: 1px solid rgba(255,255,255,.18); color: #fff; transition: background .2s, border-color .2s; white-space: nowrap; }
+.nav__perfil:hover { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.35); }
+.nav__perfil svg { width: 20px; height: 20px; }
+@media (max-width: 900px) {
+  .nav__perfil { margin-left: auto; padding: .45rem; border-color: transparent; }
+  .nav__perfil span { display: none; }
+}
