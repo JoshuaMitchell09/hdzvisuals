@@ -200,6 +200,19 @@ const ADMIN_PIN = "hdz2026";
     sel: (s) => { sel = s; },
   });
 
+  /* ---------- Íconos del menú lateral ---------- */
+  const NAVI = {
+    dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+    blog: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+    agenda: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    conta: '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/>',
+    facturas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    intro: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/>',
+    secciones: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    candado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  };
+  const navi = (k) => `<svg class="adm__ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAVI[k]}</svg>`;
+
   /* ---------- Pintar panel ---------- */
   function pintar() {
     data = H.data;
@@ -215,11 +228,11 @@ const ADMIN_PIN = "hdz2026";
           <div class="adm__brand"><img src="assets/img/logo-icono.png" alt="" /><div>HDZVisuals<small>ADMINISTRACIÓN</small></div></div>
           <nav class="adm__nav">
             <p class="adm__group">Gestión</p>
-            ${[["dashboard", "📊 Dashboard", ""], ["blog", "📝 Blog", (data.blog || []).length], ["agenda", "📅 Agenda", (data.eventos || []).filter((e) => e.fecha >= new Date().toISOString().slice(0, 10)).length], ["conta", "💰 Contabilidad", "🔒"], ["facturas", "🧾 Facturas", "🔒"]]
-              .map(([k, t, n]) => `<button class="adm__item ${sel.tipo === k ? "is-on" : ""}" data-pag="${k}">${t}${n !== "" ? ` <em>${n}</em>` : ""}</button>`).join("")}
+            ${[["dashboard", "Dashboard", ""], ["blog", "Blog", (data.blog || []).length], ["agenda", "Agenda", (data.eventos || []).filter((e) => e.fecha >= new Date().toISOString().slice(0, 10)).length], ["conta", "Contabilidad", "lock"], ["facturas", "Facturas", "lock"]]
+              .map(([k, t, n]) => `<button class="adm__item ${sel.tipo === k ? "is-on" : ""}" data-pag="${k}">${navi(k)}${t}${n === "lock" ? `<em class="adm__lock" title="Privado">${navi("candado")}</em>` : n !== "" ? ` <em>${n}</em>` : ""}</button>`).join("")}
             <p class="adm__group">Inicio</p>
-            <button class="adm__item ${sel.tipo === "intro" ? "is-on" : ""}" data-go="intro">🎬 Videos de intro <em>${(data.intros || []).length || (data.intro ? 1 : 0)}</em></button>
-            <button class="adm__item ${sel.tipo === "secciones" ? "is-on" : ""}" data-sec>⚙️ Secciones del sitio</button>
+            <button class="adm__item ${sel.tipo === "intro" ? "is-on" : ""}" data-go="intro">${navi("intro")}Videos de intro <em>${(data.intros || []).length || (data.intro ? 1 : 0)}</em></button>
+            <button class="adm__item ${sel.tipo === "secciones" ? "is-on" : ""}" data-sec>${navi("secciones")}Secciones del sitio</button>
             <p class="adm__group">Categorías</p>
             ${data.categorias.map((c, i) => `
               <button class="adm__item ${(sel.id === c.id && sel.tipo === "cat") || sel.cat === c.id ? "is-on" : ""}" data-cat="${esc(c.id)}">

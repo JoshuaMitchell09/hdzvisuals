@@ -58,8 +58,8 @@
   }
 
   /* ---------- Gráfico de barras (una serie, sin leyenda, tooltip al pasar) ---------- */
-  function barras(cont, datos, { vacio = "Todavía no hay ingresos registrados." } = {}) {
-    const W = 640, Hh = 230, L = 64, R = 12, T = 22, B = 28;
+  function barras(cont, datos, { vacio = "Todavía no hay ingresos registrados.", alto = 230 } = {}) {
+    const W = 640, Hh = alto, L = 64, R = 12, T = 22, B = 28;
     const max = Math.max(...datos.map((d) => d.valor), 0);
     if (!max) { cont.innerHTML = `<p class="chart__empty">${vacio}</p>`; return; }
     const paso = (() => { const bruto = max / 4, e = Math.pow(10, Math.floor(Math.log10(bruto))); const f = bruto / e; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e; })();
@@ -94,57 +94,199 @@
   /* =========================================================
    * DASHBOARD
    * ========================================================= */
+  const ICO = {
+    money: '<path d="M3 7h18v10H3z"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/>',
+    trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    pen: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+    receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+    pin: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  };
+  const ico = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[k]}</svg>`;
+  const MESES_LARGOS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  let rangoDash = 6;
+
+  // Barras horizontales (una serie): ingresos por tipo de trabajo
+  function barrasH(cont, filas) {
+    const max = Math.max(...filas.map((f) => f.valor), 0);
+    if (!max) { cont.innerHTML = '<p class="chart__empty">Todavía no hay ingresos este año.</p>'; return; }
+    cont.innerHTML = `<ul class="hbars">${filas.map((f) => `
+      <li><span class="hbars__lbl">${f.label}</span>
+        <span class="hbars__track"><span class="hbars__fill" style="width:${Math.max(3, (f.valor / max) * 100)}%"></span></span>
+        <span class="hbars__val">${dinero(f.valor)}</span></li>`).join("")}</ul>`;
+  }
+
   async function dashboard(ctx) {
     const { $, esc, data } = ctx;
     $("#crumbs").innerHTML = `<p class="adm__crumbs">Panel</p><h2>Dashboard</h2>`;
-    $("#content").innerHTML = `<p class="adm__crumbs">Cargando…</p>`;
+    $("#content").innerHTML = `<div class="dsh-skel"><span></span><span></span><span></span><span></span></div>`;
     const c = await cargarConta();
-    const mes = totales(c.movimientos.filter((m) => enPeriodo(m, "mes")));
+    let fdocs = [];
+    try { fdocs = ((await H.facturasDB.cargar()) || {}).docs || []; } catch (e) { /* sin facturas */ }
+
+    const ahora = new Date(), hoy = hoyISO();
+    const claveMes = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const kMes = claveMes(ahora), kPrev = claveMes(new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1));
+    const delMes = (k) => totales(c.movimientos.filter((m) => (m.fecha || "").slice(0, 7) === k));
+    const tMes = delMes(kMes), tPrev = delMes(kPrev);
+    const netoMes = tMes.ingresos - tMes.gastos, netoPrev = tPrev.ingresos - tPrev.gastos;
+    const delta = (a, b) => {
+      if (!b) return a ? `<span class="dlt dlt--up">${ico("trend")} Primer mes con ingresos</span>` : `<span class="dlt">Sin movimientos todavía</span>`;
+      const pct = Math.round(((a - b) / Math.abs(b)) * 100);
+      return `<span class="dlt ${pct >= 0 ? "dlt--up" : "dlt--down"}">${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)} % <em>vs. ${MESES_LARGOS[(ahora.getMonth() + 11) % 12]}</em></span>`;
+    };
     const anio = totales(c.movimientos.filter((m) => enPeriodo(m, "anio")));
-    const pend = totales(c.movimientos.filter((m) => m.estado === "pendiente"));
-    const prox = (data.eventos || []).filter((e) => e.fecha >= hoyISO()).sort((a, b) => (a.fecha + (a.hora || "")).localeCompare(b.fecha + (b.hora || "")));
-    let factPend = { n: 0, total: 0 };
-    try {
-      const fd = await H.facturasDB.cargar();
-      (fd?.docs || []).filter((d) => d.tipo === "factura" && d.estado === "enviada").forEach((d) => { factPend.n++; factPend.total += (H.totalFactura ? H.totalFactura(d).total : 0); });
-    } catch (e) { /* sin facturas todavía */ }
+    const pend = c.movimientos.filter((m) => m.estado === "pendiente");
+    const porCobrar = pend.reduce((s, m) => s + num(m.ingreso), 0);
+    const factSinPagar = fdocs.filter((d) => d.tipo === "factura" && d.estado === "enviada");
+    const factVencidas = factSinPagar.filter((d) => d.fechaVence && d.fechaVence < hoy);
+    const prox = (data.eventos || []).filter((e) => e.fecha >= hoy).sort((a, b) => (a.fecha + (a.hora || "")).localeCompare(b.fecha + (b.hora || "")));
+    const e0 = prox[0];
+    const diasA = (iso) => Math.round((new Date(iso + "T12:00:00") - new Date(hoy + "T12:00:00")) / 864e5);
+    const cuenta = (n) => (n === 0 ? "Hoy" : n === 1 ? "Mañana" : `En ${n} días`);
     const posts = data.blog || [];
+    const publicados = posts.filter((b) => b.publicado).length;
     const fotos = H.todasLasRefs(data).length;
     const artistas = data.categorias.reduce((s, x) => s + (x.artistas || []).length, 0);
+    const saludo = ahora.getHours() < 12 ? "Buenos días" : ahora.getHours() < 19 ? "Buenas tardes" : "Buenas noches";
+    const fechaHoy = ahora.toLocaleDateString("es-CR", { weekday: "long", day: "numeric", month: "long" });
+    const porTipo = Object.entries(c.movimientos.filter((m) => enPeriodo(m, "anio")).reduce((acc, m) => { acc[m.categoria || "otro"] = (acc[m.categoria || "otro"] || 0) + num(m.ingreso); return acc; }, {}))
+      .map(([k, v]) => ({ label: { concierto: "Conciertos", futbol: "Fútbol", deporte: "Deportes", retrato: "Retratos", actividad: "Actividades" }[k] || "Otros", valor: v })).sort((a, b) => b.valor - a.valor).slice(0, 5);
+    const recientes = fdocs.slice().sort((a, b) => (b.fechaEmision || "").localeCompare(a.fechaEmision || "")).slice(0, 4);
+    const estadoDoc = (d) => {
+      if (d.tipo === "cotizacion") return ["Cotización", ""];
+      if (d.estado === "pagada") return ["Pagada", "chip--ok"];
+      if (d.estado === "anulada") return ["Anulada", ""];
+      if (d.estado === "borrador") return ["Borrador", ""];
+      return d.fechaVence && d.fechaVence < hoy ? ["Vencida", "chip--warn"] : ["Sin pagar", "chip--warn"];
+    };
+    const totalDoc = (d) => (H.totalFactura ? H.totalFactura(d).total : 0);
+    const fmtDoc = (d) => (d.moneda === "USD" ? new Intl.NumberFormat("es-CR", { style: "currency", currency: "USD" }).format(totalDoc(d)) : dinero(totalDoc(d)));
+    const datosMes = porMes(c.movimientos, { n: rangoDash });
+    const totalRango = datosMes.reduce((s, d) => s + d.valor, 0);
+
     $("#content").innerHTML = `
-      <div class="kpis">
-        <div class="kpi"><small>Ganancia neta · este mes</small><b>${dinero(mes.ingresos - mes.gastos)}</b><span>${mes.eventos} ${mes.eventos === 1 ? "evento" : "eventos"} · ingresos ${dinero(mes.ingresos)}</span></div>
-        <div class="kpi"><small>Ingresos · ${new Date().getFullYear()}</small><b>${dinero(anio.ingresos)}</b><span>Gastos ${dinero(anio.gastos)}</span></div>
-        <div class="kpi ${pend.porCobrar ? "kpi--alerta" : ""}"><small>Por cobrar</small><b>${dinero(pend.porCobrar)}</b><span>${pend.eventos} ${pend.eventos === 1 ? "pago pendiente" : "pagos pendientes"}</span></div>
-        <div class="kpi ${factPend.n ? "kpi--alerta" : ""}"><small>Facturas sin pagar</small><b>${dinero(factPend.total)}</b><span>${factPend.n} ${factPend.n === 1 ? "factura emitida" : "facturas emitidas"}</span></div>
-        <div class="kpi"><small>Próximo evento</small><b class="kpi__txt">${prox[0] ? esc(prox[0].nombre) : "—"}</b><span>${prox[0] ? fechaCorta(prox[0].fecha) + (prox[0].hora ? " · " + esc(prox[0].hora) : "") : "Agregá uno en Agenda"}</span></div>
-      </div>
-      <div class="adm__card"><h3>Ingresos por mes · últimos 6 meses <button class="abtn abtn--sm" data-ir="conta">Ver contabilidad →</button></h3><div id="chartDash"></div></div>
-      <div class="dash2">
-        <div class="adm__card"><h3>Próximos eventos <button class="abtn abtn--sm" data-ir="agenda">Agenda →</button></h3>
-          ${prox.length ? `<ul class="mini">${prox.slice(0, 4).map((e) => `<li><b>${fechaCorta(e.fecha)}</b><span>${esc(e.nombre)}<small>${esc([e.lugar, e.hora].filter(Boolean).join(" · "))}</small></span></li>`).join("")}</ul>` : '<p class="help">No hay eventos próximos.</p>'}
+      <section class="dsh">
+        <header class="dsh__hero">
+          <div>
+            <p class="dsh__fecha">${esc(fechaHoy)}</p>
+            <h1 class="dsh__saludo">${saludo}</h1>
+            <p class="dsh__resumen">${prox.length ? `Tenés <b>${prox.length} ${prox.length === 1 ? "evento" : "eventos"}</b> en agenda` : "No tenés eventos en agenda"}${factSinPagar.length ? ` y <b>${factSinPagar.length} ${factSinPagar.length === 1 ? "factura" : "facturas"} sin pagar</b>` : ""}.</p>
+          </div>
+          <div class="dsh__cta">
+            <button class="abtn" data-nuevo="conta">${ico("money")} Registrar ingreso</button>
+            <button class="abtn abtn--pink" data-nuevo="facturas">${ico("receipt")} Nueva factura</button>
+          </div>
+        </header>
+
+        <div class="dsh__kpis">
+          <article class="kp">
+            <span class="kp__ico">${ico("money")}</span>
+            <p class="kp__lbl">Ganancia neta · ${MESES_LARGOS[ahora.getMonth()]}</p>
+            <p class="kp__val">${dinero(netoMes)}</p>
+            <p class="kp__sub">${delta(netoMes, netoPrev)}</p>
+          </article>
+          <article class="kp">
+            <span class="kp__ico">${ico("trend")}</span>
+            <p class="kp__lbl">Ingresos ${ahora.getFullYear()}</p>
+            <p class="kp__val">${dinero(anio.ingresos)}</p>
+            <p class="kp__sub">${anio.eventos} ${anio.eventos === 1 ? "trabajo" : "trabajos"} · neto ${dinero(anio.ingresos - anio.gastos)}</p>
+          </article>
+          <article class="kp ${porCobrar ? "kp--alerta" : ""}">
+            <span class="kp__ico">${ico("clock")}</span>
+            <p class="kp__lbl">Por cobrar</p>
+            <p class="kp__val">${dinero(porCobrar)}</p>
+            <p class="kp__sub">${pend.length ? `${pend.length} ${pend.length === 1 ? "pago pendiente" : "pagos pendientes"}` : "Todo al día"}${factVencidas.length ? ` · <b class="txt-warn">${factVencidas.length} ${factVencidas.length === 1 ? "vencida" : "vencidas"}</b>` : ""}</p>
+          </article>
+          <article class="kp">
+            <span class="kp__ico">${ico("image")}</span>
+            <p class="kp__lbl">Portafolio</p>
+            <p class="kp__val">${fotos}</p>
+            <p class="kp__sub">fotos y videos · ${artistas} artistas · ${publicados} ${publicados === 1 ? "crónica" : "crónicas"}</p>
+          </article>
         </div>
-        <div class="adm__card"><h3>Blog <button class="abtn abtn--sm" data-ir="blog">Blog →</button></h3>
-          ${posts.length ? `<ul class="mini">${posts.slice().sort((a, b) => (b.creado || "").localeCompare(a.creado || "")).slice(0, 4).map((b) => `<li><b>${b.publicado ? "Publicado" : "Borrador"}</b><span>${esc(b.titulo || "Sin título")}<small>${esc(TIPOS_POST[b.tipo] || "")} · ${fechaCorta(b.fecha)}</small></span></li>`).join("")}</ul>` : '<p class="help">Todavía no hay publicaciones.</p>'}
+
+        <div class="dsh__grid">
+          <article class="dc dc--chart">
+            <header class="dc__head">
+              <div><h3>Ingresos por mes</h3><p class="dc__meta">${dinero(totalRango)} en los últimos ${rangoDash} meses · promedio ${dinero(totalRango / rangoDash)}</p></div>
+              <div class="seg">${[6, 12].map((n) => `<button class="${rangoDash === n ? "is-on" : ""}" data-rango="${n}">${n} meses</button>`).join("")}</div>
+            </header>
+            <div id="chartDash"></div>
+          </article>
+
+          <article class="dc dc--event">
+            <header class="dc__head"><div><h3>Próximo evento</h3></div><button class="lnk" data-ir="agenda">Agenda ${ico("arrow")}</button></header>
+            ${e0 ? `
+              <div class="nxt">
+                <div class="nxt__date"><b>${+e0.fecha.slice(8, 10)}</b><span>${MESES_LARGOS[+e0.fecha.slice(5, 7) - 1].slice(0, 3)}</span></div>
+                <div class="nxt__info">
+                  <span class="nxt__count">${cuenta(diasA(e0.fecha))}</span>
+                  <h4>${esc(e0.nombre)}</h4>
+                  <p>${ico("pin")} ${esc([e0.lugar, e0.ciudad].filter(Boolean).join(", ") || "Lugar por definir")}${e0.hora ? ` · ${esc(e0.hora)}` : ""}</p>
+                </div>
+              </div>
+              ${prox.length > 1 ? `<ul class="tl">${prox.slice(1, 3).map((e) => `
+                <li><span class="tl__dot"></span><span class="tl__when">${fechaCorta(e.fecha)}</span><span class="tl__what">${esc(e.nombre)}<small>${esc(TIPOS_EV[e.tipo] || "")}${e.lugar ? " · " + esc(e.lugar) : ""}</small></span></li>`).join("")}</ul>` : ""}
+              <button class="abtn abtn--sm abtn--full" data-cobro-dash="${esc(e0.id)}">${ico("money")} Registrar cobro de este evento</button>`
+            : `<div class="dc__empty">${ico("cal")}<p>No hay eventos próximos.</p><button class="abtn abtn--sm" data-nuevo="agenda">${ico("plus")} Agregar evento</button></div>`}
+          </article>
+
+          <article class="dc">
+            <header class="dc__head"><div><h3>Facturas recientes</h3><p class="dc__meta">${factSinPagar.length ? `${factSinPagar.length} sin pagar` : "Todo cobrado"}</p></div><button class="lnk" data-ir="facturas">Ver todas ${ico("arrow")}</button></header>
+            ${recientes.length ? `<ul class="rows">${recientes.map((d) => { const [t, cl] = estadoDoc(d); return `
+              <li class="rows__it rows__it--2" data-doc-dash="${esc(d.id)}">
+                <span class="rows__who"><b class="rows__num">${esc(d.numero)}</b> ${esc(d.cliente?.nombre || "—")}<small>${fechaCorta(d.fechaEmision)}</small></span>
+                <span class="rows__r"><span class="rows__amt">${fmtDoc(d)}</span><span class="chip ${cl}">${t}</span></span>
+              </li>`; }).join("")}</ul>`
+            : `<div class="dc__empty">${ico("receipt")}<p>Todavía no hiciste facturas.</p><button class="abtn abtn--sm" data-nuevo="facturas">${ico("plus")} Crear la primera</button></div>`}
+          </article>
+
+          <article class="dc">
+            <header class="dc__head"><div><h3>Ingresos por tipo de trabajo</h3><p class="dc__meta">${ahora.getFullYear()}</p></div><button class="lnk" data-ir="conta">Contabilidad ${ico("arrow")}</button></header>
+            <div id="porTipo"></div>
+          </article>
+
+          <article class="dc">
+            <header class="dc__head"><div><h3>Blog</h3><p class="dc__meta">${publicados} ${publicados === 1 ? "publicada" : "publicadas"} · ${posts.length - publicados} ${posts.length - publicados === 1 ? "borrador" : "borradores"}</p></div><button class="lnk" data-ir="blog">Blog ${ico("arrow")}</button></header>
+            ${posts.length ? `<ul class="rows">${posts.slice().sort((a, b) => (b.creado || "").localeCompare(a.creado || "")).slice(0, 3).map((b) => `
+              <li class="rows__it" data-post-dash="${esc(b.id)}">
+                <span class="rows__thumb">${ctx.miniatura(b.portada || (b.fotos || [])[0])}</span>
+                <span class="rows__who">${esc(b.titulo || "Sin título")}<small>${esc(TIPOS_POST[b.tipo] || "")} · ${fechaCorta(b.fecha)}</small></span>
+                <span class="chip ${b.publicado ? "chip--ok" : ""}">${b.publicado ? "Publicada" : "Borrador"}</span>
+              </li>`).join("")}</ul>`
+            : `<div class="dc__empty">${ico("pen")}<p>Contá la historia de tu último show.</p><button class="abtn abtn--sm" data-nuevo="blog">${ico("plus")} Escribir crónica</button></div>`}
+          </article>
+
+          <article class="dc">
+            <header class="dc__head"><div><h3>Accesos rápidos</h3></div></header>
+            <div class="qa">
+              <button data-nuevo="blog">${ico("pen")}<span>Nueva crónica</span></button>
+              <button data-nuevo="agenda">${ico("cal")}<span>Nuevo evento</span></button>
+              <button data-nuevo="facturas">${ico("receipt")}<span>Nueva factura</span></button>
+              <button data-nuevo="conta">${ico("money")}<span>Registrar ingreso</span></button>
+              <button data-cat="conciertos">${ico("mic")}<span>Fotos de conciertos</span></button>
+              <button data-ir="intro">${ico("image")}<span>Videos de intro</span></button>
+            </div>
+          </article>
         </div>
-      </div>
-      <div class="adm__card"><h3>Accesos rápidos</h3>
-        <div class="adm__row">
-          <button class="abtn abtn--pink" data-nuevo="blog">＋ Nueva publicación</button>
-          <button class="abtn" data-nuevo="agenda">＋ Nuevo evento</button>
-          <button class="abtn" data-nuevo="conta">＋ Registrar ingreso</button>
-          <button class="abtn" data-nuevo="facturas">＋ Nueva factura</button>
-          <button class="abtn" data-cat="conciertos">＋ Fotos de conciertos</button>
-        </div>
-        <p class="help" style="margin:.9rem 0 0">Contenido: ${artistas} artistas · ${fotos} fotos y videos · ${posts.filter((b) => b.publicado).length} publicaciones · ${(data.eventos || []).length} eventos en agenda.</p>
-      </div>`;
-    barras($("#chartDash"), porMes(c.movimientos, { n: 6 }));
-    $("#content").querySelectorAll("[data-ir]").forEach((b) => b.addEventListener("click", () => ctx.ir({ tipo: b.dataset.ir })));
-    $("#content").querySelectorAll("[data-nuevo]").forEach((b) => b.addEventListener("click", () => {
-      if (b.dataset.nuevo === "blog") return nuevoPost(ctx);
-      ctx.ir({ tipo: b.dataset.nuevo, nuevo: true });
-    }));
-    $("#content").querySelectorAll("#content [data-cat]").forEach((b) => b.addEventListener("click", () => ctx.ir({ tipo: "cat", id: b.dataset.cat })));
+      </section>`;
+
+    barras($("#chartDash"), datosMes, { alto: 300 });
+    barrasH($("#porTipo"), porTipo);
+    const on = (sel, fn) => $("#content").querySelectorAll(sel).forEach((b) => b.addEventListener("click", () => fn(b)));
+    on("[data-rango]", (b) => { rangoDash = +b.dataset.rango; ctx.ir({ tipo: "dashboard" }); });
+    on("[data-ir]", (b) => ctx.ir({ tipo: b.dataset.ir }));
+    on("[data-nuevo]", (b) => (b.dataset.nuevo === "blog" ? nuevoPost(ctx) : ctx.ir({ tipo: b.dataset.nuevo, nuevo: true })));
+    on("#content [data-cat]", (b) => ctx.ir({ tipo: "cat", id: b.dataset.cat }));
+    on("[data-doc-dash]", (b) => ctx.ir({ tipo: "facturas", id: b.dataset.docDash }));
+    on("[data-post-dash]", (b) => ctx.ir({ tipo: "blog", id: b.dataset.postDash }));
+    on("[data-cobro-dash]", (b) => { const e = prox.find((x) => x.id === b.dataset.cobroDash); ctx.ir({ tipo: "conta", prefill: { fecha: e.fecha, concepto: e.nombre, eventoId: e.id, categoria: e.tipo } }); });
   }
 
   /* =========================================================
