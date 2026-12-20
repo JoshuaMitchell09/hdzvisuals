@@ -211,6 +211,35 @@ window.HDZ = window.HDZ || {};
     urls.delete(ref.id);
   };
 
+  /* ---------- ¿Supabase ya está configurado para los datos privados? ----------
+   * Si las tablas todavía no existen (falta correr supabase/setup.sql), Contabilidad
+   * y Facturas siguen funcionando en este navegador, como antes. Cuando las tablas
+   * aparecen, pasan solas a guardarse en línea y se ofrece subir lo guardado aquí.
+   * Si Supabase no responde (caído o pausado) NO se cambia a local: se muestra el
+   * error, para no dividir los datos entre el navegador y la nube. */
+  H.privadoPendiente = false;
+  let verif = null;
+  H.verificarRemoto = () => {
+    if (!hayRemoto) return Promise.resolve(false);
+    if (verif) return verif;
+    verif = (async () => {
+      try {
+        const sb = await H.sb();
+        const { error } = await sb.from("contabilidad").select("id").limit(1);
+        const falta = error && (error.code === "PGRST205" || error.code === "42P01" || /could not find the table|does not exist/i.test(error.message || ""));
+        if (falta) { H.remotoPrivado = false; H.privadoPendiente = true; return false; }
+        H.remotoPrivado = true; H.privadoPendiente = false;
+        return true;
+      } catch (e) {
+        H.remotoPrivado = true; // sin conexión: se mostrará el error, sin guardar
+        return true;
+      } finally {
+        setTimeout(() => (verif = null), 60000); // volver a comprobar cada minuto
+      }
+    })();
+    return verif;
+  };
+
   /* ---------- Contabilidad (PRIVADA: nunca se publica) ---------- */
   // Modo local: se guarda solo en este navegador (IndexedDB, clave aparte).
   // Modo Supabase: tabla «contabilidad» que solo el administrador puede leer.

@@ -30,6 +30,7 @@
   H._facturasReset = () => { fd = null; };
   async function cargar() {
     if (!fd) {
+      await H.verificarRemoto();
       if (H.remotoPrivado) {
         let ok = false;
         try { ok = !!(await H.auth.usuario()); } catch { ok = false; }
@@ -227,7 +228,8 @@ ${d.estado === "anulada" ? '<div class="anulada-sello">ANULADA</div>' : ""}
     const faltaEmisor = !fd.emisor.nombre || !fd.emisor.cedula;
     $("#content").innerHTML = `
       ${fd.error ? `<div class="adm__card adm__card--warn">No se pudieron cargar las facturas: ${esc(fd.error)}</div>` : ""}
-      <div class="adm__card adm__card--priv">🔒 Facturas y cotizaciones son <b>privadas</b>. ${H.modo === "supabase" ? "Se guardan en Supabase (solo vos las podés leer)." : "Se guardan <b>solo en este navegador</b>."}
+      ${H.privadoPendiente ? '<div class="adm__card adm__card--warn">Supabase todavía no tiene las tablas de facturas (falta correr <b>supabase/setup.sql</b>). Mientras tanto se guardan <b>en este navegador</b>; cuando las tablas existan, te voy a ofrecer subirlas.</div>' : ""}
+      <div class="adm__card adm__card--priv">🔒 Facturas y cotizaciones son <b>privadas</b>. ${H.remotoPrivado ? "Se guardan <b>en línea</b> (Supabase), solo vos las podés leer." : "Se guardan <b>solo en este navegador</b>."}
         Son documentos de cobro con tu marca; si estás inscrito en Hacienda, la factura electrónica oficial se emite en su sistema y acá podés anotar su número.</div>
       ${faltaEmisor ? `<div class="adm__card adm__card--warn">Completá tus datos (nombre y cédula) para que salgan en las facturas. <button class="abtn abtn--sm" id="irConfig">Completar datos →</button></div>` : ""}
       <div class="kpis">

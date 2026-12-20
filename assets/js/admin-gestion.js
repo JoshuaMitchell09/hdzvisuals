@@ -19,6 +19,7 @@
   let conta = null;
   // ¿Hay sesión para leer los datos privados en línea? (si no hay Supabase, siempre sí)
   async function sesionPrivada() {
+    await H.verificarRemoto();
     if (!H.remotoPrivado) return true;
     try { return !!(await H.auth.usuario()); } catch { return false; }
   }
@@ -583,7 +584,8 @@
     const anioGrafico = /^\d{4}$/.test(periodo) ? periodo : periodo === "anio" ? String(new Date().getFullYear()) : null;
     $("#content").innerHTML = `
       ${c.error ? `<div class="adm__card adm__card--warn">No se pudo cargar la contabilidad: ${esc(c.error)}</div>` : ""}
-      <div class="adm__card adm__card--priv">🔒 Esta sección es <b>privada</b>: no aparece en la página ni en el zip para publicar. ${H.modo === "supabase" ? "Se guarda en Supabase, en una tabla que solo vos podés leer." : "Se guarda <b>solo en este navegador</b>: descargá un respaldo de vez en cuando (abajo)."}</div>
+      ${H.privadoPendiente ? '<div class="adm__card adm__card--warn">Supabase todavía no tiene las tablas de contabilidad (falta correr <b>supabase/setup.sql</b>). Mientras tanto todo se guarda <b>en este navegador</b>; cuando las tablas existan, te voy a ofrecer subirlo.</div>' : ""}
+      <div class="adm__card adm__card--priv">🔒 Esta sección es <b>privada</b>: no aparece en la página ni en el zip para publicar. ${H.remotoPrivado ? "Se guarda <b>en línea</b> (Supabase), en una tabla que solo vos podés leer, y la ves desde cualquier dispositivo." : "Se guarda <b>solo en este navegador</b>: descargá un respaldo de vez en cuando (abajo)."}</div>
       <div class="adm__row periodos">
         ${[["mes", "Este mes"], ["anio", "Este año"], ["todo", "Todo"], ...anios.filter((a) => a !== String(new Date().getFullYear())).map((a) => [a, a])].map(([k, v]) => `<button class="filter ${periodo === k ? "is-active" : ""}" data-per="${k}">${v}</button>`).join("")}
       </div>
