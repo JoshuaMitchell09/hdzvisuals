@@ -442,6 +442,7 @@
   }
   function router() {
     if (!data) return;
+    view.onscroll = null; // la barra de lectura solo vive en las crónicas
     const mb = location.hash.match(/^#\/blog\/([^/]+)/);
     if (mb) {
       const post = publicados().find((b) => b.id === decodeURIComponent(mb[1]));
@@ -758,75 +759,168 @@
     if (b.tipo === "concierto") return [b.artista, b.gira].filter(Boolean);
     return [b.protagonista].filter(Boolean);
   };
+  const ICB = {
+    cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    pin: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    cam: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    ball: '<circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    wa: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12z"/>',
+  };
+  const icb = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICB[k]}</svg>`;
+  const minutosLectura = (b) => Math.max(1, Math.round((`${b.resumen || ""} ${b.contenido || ""}`.trim().split(/\s+/).length) / 200));
+  const fechaCortaPost = (iso) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString("es-CR", { day: "numeric", month: "short", year: "numeric" }).replace(".", "") : "");
+
   function renderBlog() {
     const cont = $("#posts"), filtros = $("#blogFiltros");
     if (!cont) return;
     const todos = publicados();
     const tipos = ["todos", ...Object.keys(TIPOS_POST).filter((t) => todos.some((b) => b.tipo === t))];
     if (!tipos.includes(filtroBlog)) filtroBlog = "todos";
-    filtros.innerHTML = tipos.length > 2 ? tipos.map((t) => `<button class="filter ${t === filtroBlog ? "is-active" : ""}" data-f="${t}">${t === "todos" ? "Todos" : TIPOS_POST[t]}</button>`).join("") : "";
+    filtros.innerHTML = tipos.length > 2 ? tipos.map((t) => `<button class="filter ${t === filtroBlog ? "is-active" : ""}" data-f="${t}">${t === "todos" ? "Todas" : TIPOS_POST[t]}</button>`).join("") : "";
     $$("[data-f]", filtros).forEach((b) => b.addEventListener("click", () => { filtroBlog = b.dataset.f; renderBlog(); }));
     cont.innerHTML = "";
-    todos.filter((b) => filtroBlog === "todos" || b.tipo === filtroBlog).forEach((b, i) => {
+    const lista = todos.filter((b) => filtroBlog === "todos" || b.tipo === filtroBlog);
+    lista.forEach((b, i) => {
+      const grande = i === 0;
       const a = document.createElement("a");
-      a.className = "post" + (b.destacado && i === 0 && filtroBlog === "todos" ? " post--big" : "");
+      a.className = grande ? "bp bp--hero" : "bp";
       a.href = `#/blog/${encodeURIComponent(b.id)}`;
       a.dataset.cursor = "";
       const media = document.createElement("div");
-      media.className = "post__media";
-      const el = medio(b.portada || (b.fotos || [])[0], { fondo: i * 3 + 11, w: 800, h: 600 });
+      media.className = "bp__media";
+      const el = medio(b.portada || (b.fotos || [])[0], { fondo: i * 3 + 11, w: grande ? 1600 : 800, h: grande ? 900 : 1000 });
       if (el.tagName === "VIDEO") { a.addEventListener("mouseenter", () => reproducir(el)); a.addEventListener("mouseleave", () => el.pause()); }
       media.appendChild(el);
       a.appendChild(media);
+      const det = detalleEvento(b);
+      const nf = (b.fotos || []).length;
       a.insertAdjacentHTML("beforeend", `
-        <div class="post__body">
-          <p class="post__meta"><span class="post__tipo">${esc(TIPOS_POST[b.tipo] || "Blog")}</span>${b.fecha ? esc(fechaLarga(b.fecha)) : ""}</p>
-          <h3>${esc(b.titulo)}</h3>
-          ${detalleEvento(b).length ? `<p class="post__det">${esc(detalleEvento(b).join(" · "))}</p>` : ""}
-          ${b.resumen ? `<p class="post__res">${esc(b.resumen)}</p>` : ""}
-          <span class="post__leer">Leer crónica →</span>
+        <div class="bp__shade"></div>
+        <div class="bp__body">
+          <p class="bp__kicker"><span class="bp__tipo">${grande ? (b.destacado ? "Crónica destacada" : "Última crónica") : esc(TIPOS_POST[b.tipo] || "Crónica")}</span>
+            <span>${esc(fechaCortaPost(b.fecha))}</span>${b.lugar ? `<span class="bp__dot">${icb("pin")}${esc(b.lugar)}</span>` : ""}</p>
+          <h3 class="bp__title">${esc(b.titulo)}</h3>
+          ${grande && b.resumen ? `<p class="bp__res">${esc(b.resumen)}</p>` : det.length && !grande ? `<p class="bp__det">${esc(det.join(" · "))}</p>` : ""}
+          <p class="bp__foot">
+            ${nf ? `<span>${icb("cam")} ${nf} ${nf === 1 ? "foto" : "fotos"}</span>` : ""}
+            <span>${icb("clock")} ${minutosLectura(b)} min</span>
+            <span class="bp__cta">Leer crónica ${icb("arrow")}</span>
+          </p>
         </div>`);
       a.addEventListener("click", (e) => origen(e));
       cont.appendChild(a);
     });
   }
+
   function vistaPost(b) {
     const fotos = b.fotos || [];
     const det = detalleEvento(b);
     const parrafos = String(b.contenido || "").split(/\n{2,}|\r\n\r\n/).map((t) => t.trim()).filter(Boolean);
-    const wa = `https://wa.me/?text=${encodeURIComponent(`${b.titulo} — HDZVisuals ${location.origin && location.origin !== "null" ? location.href : ""}`)}`;
+    const enlace = location.origin && location.origin !== "null" ? `${location.origin}${location.pathname}#/blog/${encodeURIComponent(b.id)}` : "";
+    const wa = `https://wa.me/?text=${encodeURIComponent(`${b.titulo} — HDZVisuals${enlace ? "\n" + enlace : ""}`)}`;
+    const cotizar = `https://wa.me/${H.WHATSAPP}?text=${encodeURIComponent(`¡Hola HDZVisuals! Vi la crónica «${b.titulo}» y quiero cotizar la cobertura de mi evento.`)}`;
+    const otras = publicados().filter((x) => x.id !== b.id).slice(0, 3);
+    const ficha = [
+      b.fecha && ["Fecha", fechaLarga(b.fecha)],
+      b.lugar && ["Lugar", b.lugar],
+      b.tipo === "concierto" && b.artista && ["Artista", b.artista],
+      b.tipo === "concierto" && b.gira && ["Gira", b.gira],
+      b.tipo === "concierto" && b.teloneros && ["Teloneros", b.teloneros],
+      b.tipo === "futbol" && (b.local || b.visitante) && ["Partido", [b.local, b.visitante].filter(Boolean).join(" vs ")],
+      b.tipo === "futbol" && b.competicion && ["Competición", b.competicion],
+      b.tipo !== "concierto" && b.tipo !== "futbol" && b.protagonista && ["Protagonista", b.protagonista],
+      b.productora && [b.tipo === "futbol" ? "Organiza" : "Productora", b.productora],
+    ].filter(Boolean);
     viewBody.innerHTML = `
-      <article class="article">
-        <div class="artist__hero" id="postHero">
-          <div class="artist__info">
-            <p class="artist__meta"><span class="post__tipo">${esc(TIPOS_POST[b.tipo] || "Blog")}</span> ${esc(fechaLarga(b.fecha))}</p>
-            <h2 class="view__title view__title--post">${esc(b.titulo)}</h2>
-            ${det.length ? `<p class="artist__meta">${esc(det.join(" · "))}</p>` : ""}
+      <div class="rp"><span id="rpBar"></span></div>
+      <article class="cr">
+        <header class="cr__hero" id="postHero">
+          <div class="cr__shade"></div>
+          <div class="cr__intro">
+            <p class="cr__kicker"><span class="bp__tipo">${esc(TIPOS_POST[b.tipo] || "Crónica")}</span>${det.length ? `<span>${esc(det.join(" · "))}</span>` : ""}</p>
+            <h2 class="cr__title">${esc(b.titulo)}</h2>
+            <p class="cr__meta">
+              ${b.fecha ? `<span>${icb("cal")} ${esc(fechaLarga(b.fecha))}</span>` : ""}
+              ${b.lugar ? `<span>${icb("pin")} ${esc(b.lugar)}</span>` : ""}
+              <span>${icb("clock")} ${minutosLectura(b)} min de lectura</span>
+              ${fotos.length ? `<span>${icb("cam")} ${fotos.length} ${fotos.length === 1 ? "foto" : "fotos"}</span>` : ""}
+            </p>
+            ${b.tipo === "futbol" && b.marcador ? `<p class="cr__score"><span>${esc(b.local || "Local")}</span><b>${esc(b.marcador)}</b><span>${esc(b.visitante || "Visitante")}</span></p>` : ""}
           </div>
-        </div>
-        <div class="article__body">
-          <aside class="article__ficha">
-            ${b.lugar ? `<p><small>Lugar</small>${esc(b.lugar)}</p>` : ""}
-            ${b.fecha ? `<p><small>Fecha</small>${esc(fechaLarga(b.fecha))}</p>` : ""}
-            ${b.tipo === "concierto" && b.artista ? `<p><small>Artista</small>${esc(b.artista)}</p>` : ""}
-            ${b.tipo === "concierto" && b.gira ? `<p><small>Gira</small>${esc(b.gira)}</p>` : ""}
-            ${b.tipo === "concierto" && b.teloneros ? `<p><small>Teloneros</small>${esc(b.teloneros)}</p>` : ""}
-            ${b.tipo === "futbol" && (b.local || b.visitante) ? `<p><small>Partido</small>${esc([b.local, b.visitante].filter(Boolean).join(" vs "))}</p>` : ""}
+          <span class="cr__scroll">${icb("arrow")}</span>
+        </header>
+
+        <div class="cr__body">
+          <div class="cr__text">
+            ${b.resumen ? `<p class="cr__lead">${esc(b.resumen)}</p>` : ""}
+            ${parrafos.map((t, i) => `<p class="${i === 0 ? "cr__first" : ""}">${esc(t).replace(/\n/g, "<br>")}</p>`).join("")}
+            ${(b.etiquetas || []).length ? `<p class="cr__tags">${b.etiquetas.map((t) => `<span>#${esc(t)}</span>`).join("")}</p>` : ""}
+          </div>
+          <aside class="cr__ficha">
+            <p class="cr__fichaT">Ficha del evento</p>
+            ${ficha.map(([k, v]) => `<p><small>${esc(k)}</small>${esc(v)}</p>`).join("")}
             ${b.tipo === "futbol" && b.marcador ? `<p><small>Marcador</small><b class="article__marcador">${esc(b.marcador)}</b></p>` : ""}
-            ${b.tipo === "futbol" && b.competicion ? `<p><small>Competición</small>${esc(b.competicion)}</p>` : ""}
-            ${b.productora ? `<p><small>${b.tipo === "futbol" ? "Organiza" : "Productora"}</small>${esc(b.productora)}</p>` : ""}
-            ${(b.etiquetas || []).length ? `<p class="article__tags">${b.etiquetas.map((t) => `<span>#${esc(t)}</span>`).join("")}</p>` : ""}
-            <a class="btn btn--sm btn--ghost" href="${wa}" target="_blank" rel="noopener">Compartir por WhatsApp</a>
+            <div class="cr__share">
+              <a class="btn btn--sm btn--ghost" href="${wa}" target="_blank" rel="noopener">${icb("wa")} Compartir</a>
+              ${enlace ? `<button class="btn btn--sm btn--ghost" id="copiarLink" type="button">${icb("link")} Copiar enlace</button>` : ""}
+            </div>
           </aside>
-          <div class="article__text">
-            ${b.resumen ? `<p class="article__lead">${esc(b.resumen)}</p>` : ""}
-            ${parrafos.map((t) => `<p>${esc(t).replace(/\n/g, "<br>")}</p>`).join("")}
-          </div>
         </div>
-        ${fotos.length ? `<h3 class="article__gal">Galería · ${fotos.length} ${fotos.length === 1 ? "archivo" : "archivos"}</h3><div class="grid" id="grid"></div>` : ""}
+
+        ${fotos.length ? `
+          <section class="cr__gal">
+            <div class="cr__galHead"><p class="eyebrow">Galería</p><h3>Desde el foso · ${fotos.length} ${fotos.length === 1 ? "foto" : "fotos"}</h3><p class="cr__galSub">Tocá cualquier foto para verla en grande.</p></div>
+            <div class="grid" id="grid"></div>
+          </section>` : ""}
+
+        <section class="cr__cta">
+          <p class="eyebrow">¿Tenés un show o un partido?</p>
+          <h3>Contá tu historia con fotos como estas</h3>
+          <a class="btn" href="${cotizar}" target="_blank" rel="noopener">${icb("wa")} Cotizar por WhatsApp</a>
+        </section>
+
+        ${otras.length ? `
+          <section class="cr__more">
+            <div class="cr__galHead"><p class="eyebrow">Seguí leyendo</p><h3>Más crónicas</h3></div>
+            <div class="posts posts--more" id="masCronicas"></div>
+          </section>` : ""}
       </article>`;
-    $("#postHero", viewBody).prepend(medio(b.portada || fotos[0], { fondo: 11, w: 1600, h: 900, autoplay: true, lazy: false }));
+    const hero = $("#postHero", viewBody);
+    hero.prepend(medio(b.portada || fotos[0], { fondo: 11, w: 1600, h: 900, autoplay: true, lazy: false, full: true }));
     if (fotos.length) rejilla(fotos.map((f) => ({ ref: f, titulo: b.titulo })));
+    // Más crónicas
+    const mas = $("#masCronicas", viewBody);
+    otras.forEach((o, i) => {
+      const a = document.createElement("a");
+      a.className = "bp";
+      a.href = `#/blog/${encodeURIComponent(o.id)}`;
+      const media = document.createElement("div");
+      media.className = "bp__media";
+      media.appendChild(medio(o.portada || (o.fotos || [])[0], { fondo: i * 3 + 21, w: 800, h: 1000 }));
+      a.appendChild(media);
+      a.insertAdjacentHTML("beforeend", `<div class="bp__shade"></div><div class="bp__body"><p class="bp__kicker"><span class="bp__tipo">${esc(TIPOS_POST[o.tipo] || "Crónica")}</span><span>${esc(fechaCortaPost(o.fecha))}</span></p><h3 class="bp__title">${esc(o.titulo)}</h3><p class="bp__foot"><span class="bp__cta">Leer ${icb("arrow")}</span></p></div>`);
+      mas.appendChild(a);
+    });
+    // Copiar enlace
+    $("#copiarLink", viewBody)?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      try { await navigator.clipboard.writeText(enlace); btn.lastChild.textContent = " ¡Copiado!"; } catch { prompt("Copiá el enlace:", enlace); }
+      setTimeout(() => { btn.lastChild.textContent = " Copiar enlace"; }, 2000);
+    });
+    // Barra de progreso de lectura y zoom suave de la portada
+    const bar = $("#rpBar", viewBody);
+    const art = $(".cr", viewBody);
+    const alScroll = () => {
+      const max = art.offsetHeight - view.clientHeight;
+      bar.style.width = `${Math.min(100, Math.max(0, (view.scrollTop / Math.max(1, max)) * 100))}%`;
+      hero.style.setProperty("--py", `${Math.min(view.scrollTop, hero.offsetHeight) * 0.35}px`);
+    };
+    view.onscroll = alScroll;
+    alScroll();
   }
 
   /* =========================================================
