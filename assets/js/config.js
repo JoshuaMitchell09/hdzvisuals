@@ -17,5 +17,5 @@ window.HDZ_CONFIG = {
   SUPABASE_SOLO_PRIVADO: true,
   BUCKET: "portafolio",
   // WhatsApp con código de Costa Rica (506) + número, sin espacios ni signos
-  WHATSAPP: "50660412361",
+  WHATSAPP: "50672007928",
 };

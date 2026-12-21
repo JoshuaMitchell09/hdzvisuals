@@ -7,7 +7,7 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let data = null;
-  H.WHATSAPP = (window.HDZ_CONFIG || {}).WHATSAPP || "50660412361";
+  H.WHATSAPP = (window.HDZ_CONFIG || {}).WHATSAPP || "50672007928";
 
   /* ---------- Ayudas de medios ---------- */
   // Intenta reproducir; si el navegador lo bloquea (ahorro de batería, etc.), reintenta al primer toque o scroll

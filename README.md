@@ -74,7 +74,7 @@ python3 generar-miniaturas.py
 
 - **Foto de perfil:** `assets/img/perfil.jpg`.
 - **Instagram, WhatsApp y correo:** `index.html`, sección `#contacto`.
-- **Número de WhatsApp:** `WHATSAPP` en `assets/js/config.js` (hoy 6041 2361 → `50660412361`).
+- **Número de WhatsApp:** `WHATSAPP` en `assets/js/config.js` (hoy 7200 7928 → `50672007928`).
 - **Cifras de "Sobre mí":** atributos `data-count` en `index.html`.
 - **Colores de marca:** variables al inicio de `assets/css/styles.css`.
 

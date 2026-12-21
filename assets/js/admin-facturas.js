@@ -19,7 +19,7 @@
   /* ---------- Datos ---------- */
   let fd = null;
   const BASE = () => ({
-    emisor: { nombreComercial: "HDZVisuals", nombre: "", cedula: "", telefono: "6041 2361", correo: "", direccion: "Costa Rica",
+    emisor: { nombreComercial: "HDZVisuals", nombre: "", cedula: "", telefono: "7200 7928", correo: "", direccion: "Costa Rica",
       sinpe: "6041 2361", iban: "", banco: "", titulo: "Factura proforma",
       notaPie: "¡Gracias por confiar en HDZVisuals!",
       notaLegal: "Documento de cobro. No sustituye el comprobante electrónico emitido ante el Ministerio de Hacienda." },
@@ -50,6 +50,7 @@
       fd = r || BASE();
       const b = BASE();
       fd.emisor = { ...b.emisor, ...(fd.emisor || {}) };
+      if (fd.emisor.telefono === "6041 2361") fd.emisor.telefono = "7200 7928"; // teléfono viejo → nuevo (dic 2026)
       fd.siguiente = { ...b.siguiente, ...(fd.siguiente || {}) };
       fd.clientes = fd.clientes || [];
       fd.docs = fd.docs || [];
