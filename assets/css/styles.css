@@ -618,3 +618,13 @@ body.is-ready .wa-float { transform: none; }
   .cr__meta { font-size: .8rem; gap: .5rem 1rem; }
   .cr__text p { font-size: 1.04rem; }
 }
+
+/* Títulos de crónicas siempre en mayúsculas */
+.bp__title, .cr__title { text-transform: uppercase; }
+.bp__title { letter-spacing: -.015em; }
+
+/* Recorte de portada (zoom): compatible con el zoom lento y el hover */
+.bp__media img, .bp__media video, .cr__hero > img, .cr__hero > video { transform: scale(var(--z, 1)); }
+.bp:hover .bp__media img, .bp:hover .bp__media video { transform: scale(calc(var(--z, 1) * 1.07)); }
+.bp--hero .bp__media img, .cr__hero > img, .cr__hero > video { animation-name: kenburnsZ; }
+@keyframes kenburnsZ { from { transform: scale(calc(var(--z, 1) * 1.02)); } to { transform: scale(calc(var(--z, 1) * 1.12)); } }

@@ -10,6 +10,13 @@
   H.WHATSAPP = (window.HDZ_CONFIG || {}).WHATSAPP || "50672007928";
 
   /* ---------- Ayudas de medios ---------- */
+  // Recorte de portada: punto que siempre se ve (x, y en %) y zoom
+  H.aplicarFoco = (el, f) => {
+    if (!el || !f) return;
+    el.style.objectPosition = `${f.x}% ${f.y}%`;
+    el.style.transformOrigin = `${f.x}% ${f.y}%`;
+    el.style.setProperty("--z", f.z || 1);
+  };
   // Intenta reproducir; si el navegador lo bloquea (ahorro de batería, etc.), reintenta al primer toque o scroll
   function reproducir(v) {
     const p = v.play();
@@ -793,6 +800,7 @@
       const media = document.createElement("div");
       media.className = "bp__media";
       const el = medio(b.portada || (b.fotos || [])[0], { fondo: i * 3 + 11, w: grande ? 1600 : 800, h: grande ? 900 : 1000 });
+      H.aplicarFoco(el, b.portadaFoco);
       if (el.tagName === "VIDEO") { a.addEventListener("mouseenter", () => reproducir(el)); a.addEventListener("mouseleave", () => el.pause()); }
       media.appendChild(el);
       a.appendChild(media);
@@ -890,7 +898,9 @@
           </section>` : ""}
       </article>`;
     const hero = $("#postHero", viewBody);
-    hero.prepend(medio(b.portada || fotos[0], { fondo: 11, w: 1600, h: 900, autoplay: true, lazy: false, full: true }));
+    const portadaEl = medio(b.portada || fotos[0], { fondo: 11, w: 1600, h: 900, autoplay: true, lazy: false, full: true });
+    H.aplicarFoco(portadaEl, b.portadaFoco);
+    hero.prepend(portadaEl);
     if (fotos.length) rejilla(fotos.map((f) => ({ ref: f, titulo: b.titulo })));
     // Más crónicas
     const mas = $("#masCronicas", viewBody);
@@ -900,7 +910,9 @@
       a.href = `#/blog/${encodeURIComponent(o.id)}`;
       const media = document.createElement("div");
       media.className = "bp__media";
-      media.appendChild(medio(o.portada || (o.fotos || [])[0], { fondo: i * 3 + 21, w: 800, h: 1000 }));
+      const elO = medio(o.portada || (o.fotos || [])[0], { fondo: i * 3 + 21, w: 800, h: 1000 });
+      H.aplicarFoco(elO, o.portadaFoco);
+      media.appendChild(elO);
       a.appendChild(media);
       a.insertAdjacentHTML("beforeend", `<div class="bp__shade"></div><div class="bp__body"><p class="bp__kicker"><span class="bp__tipo">${esc(TIPOS_POST[o.tipo] || "Crónica")}</span><span>${esc(fechaCortaPost(o.fecha))}</span></p><h3 class="bp__title">${esc(o.titulo)}</h3><p class="bp__foot"><span class="bp__cta">Leer ${icb("arrow")}</span></p></div>`);
       mas.appendChild(a);

@@ -550,6 +550,26 @@
           <div style="flex:1;min-width:220px" id="dropPortadaP">${ctx.drop(b.portada ? "Reemplazar portada" : "Subir portada", false, "image/*,video/*", true)}
             ${b.portada ? '<button class="abtn abtn--sm abtn--danger" id="quitarPortadaP">Quitar portada</button>' : ""}</div>
         </div>
+        ${b.portada || (b.fotos || [])[0] ? `
+        <div class="foco" id="foco">
+          <p class="foco__t">Recorte de la portada</p>
+          <p class="help">Tocá o arrastrá sobre la foto el punto que siempre tiene que verse (por ejemplo, la cara del artista). Con el zoom la acercás. Abajo ves cómo queda en cada formato.</p>
+          <div class="foco__grid">
+            <div class="foco__img" id="focoImg"><span class="foco__pt" id="focoPt"></span></div>
+            <div class="foco__side">
+              <label>Zoom <span id="focoZv"></span><input type="range" id="focoZoom" min="1" max="2.5" step="0.05" /></label>
+              <div class="foco__prevs">
+                <figure class="fp fp--ancha"><div class="fp__box"></div><figcaption>Portada del blog</figcaption></figure>
+                <figure class="fp fp--poster"><div class="fp__box"></div><figcaption>Póster</figcaption></figure>
+                <figure class="fp fp--cel"><div class="fp__box"></div><figcaption>Crónica en celular</figcaption></figure>
+              </div>
+              <div class="adm__row">
+                <button class="abtn abtn--pink abtn--sm" id="focoGuardar">Guardar recorte</button>
+                <button class="abtn abtn--sm" id="focoReset">Restablecer</button>
+              </div>
+            </div>
+          </div>
+        </div>` : ""}
       </div>
       <div class="adm__card">
         <h3>Fotos de la crónica <span class="adm__crumbs">${(b.fotos || []).length} archivos</span></h3>
@@ -592,10 +612,46 @@
       leer();
       const [ref] = await ctx.subir([files[0]], $("#dropPortadaP .progress"));
       if (!ref) return;
-      const viejo = b.portada; b.portada = ref; await ctx.soltarRef(viejo);
+      const viejo = b.portada; b.portada = ref; b.portadaFoco = null; await ctx.soltarRef(viejo);
       ctx.guardar("Portada actualizada");
     });
-    $("#quitarPortadaP")?.addEventListener("click", async () => { leer(); const v = b.portada; b.portada = null; await ctx.soltarRef(v); ctx.guardar("Portada quitada"); });
+    $("#quitarPortadaP")?.addEventListener("click", async () => { leer(); const v = b.portada; b.portada = null; b.portadaFoco = null; await ctx.soltarRef(v); ctx.guardar("Portada quitada"); });
+    // ---- Recorte de la portada (punto de foco + zoom; la foto original no se modifica) ----
+    const focoBox = $("#focoImg");
+    if (focoBox) {
+      const ref = b.portada || b.fotos[0];
+      const url = H.url(ref);
+      const crear = () => {
+        if (ref.tipo === "video") { const v = document.createElement("video"); v.src = url; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.play().catch(() => {}); return v; }
+        const i = new Image(); i.src = url; i.alt = ""; i.draggable = false; return i;
+      };
+      focoBox.prepend(crear());
+      const cajas = [...$("#content").querySelectorAll(".fp__box")];
+      const prevs = cajas.map((c) => { const el = crear(); c.appendChild(el); return el; });
+      let f = { ...(b.portadaFoco || { x: 50, y: 22, z: 1 }) };
+      const pintarFoco = () => {
+        $("#focoPt").style.left = f.x + "%";
+        $("#focoPt").style.top = f.y + "%";
+        $("#focoZoom").value = f.z;
+        $("#focoZv").textContent = `${Math.round(f.z * 100)} %`;
+        prevs.forEach((el) => H.aplicarFoco(el, f));
+      };
+      const mover = (e) => {
+        const r = focoBox.getBoundingClientRect();
+        f.x = Math.round(Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100)));
+        f.y = Math.round(Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100)));
+        pintarFoco();
+      };
+      let arrastrando = false;
+      focoBox.addEventListener("pointerdown", (e) => { arrastrando = true; focoBox.setPointerCapture(e.pointerId); mover(e); });
+      focoBox.addEventListener("pointermove", (e) => { if (arrastrando) mover(e); });
+      focoBox.addEventListener("pointerup", () => (arrastrando = false));
+      focoBox.addEventListener("pointercancel", () => (arrastrando = false));
+      $("#focoZoom").addEventListener("input", (e) => { f.z = +e.target.value; pintarFoco(); });
+      $("#focoReset").addEventListener("click", () => { f = { x: 50, y: 22, z: 1 }; pintarFoco(); });
+      $("#focoGuardar").addEventListener("click", () => { leer(); b.portadaFoco = { ...f }; ctx.guardar("Recorte de la portada guardado"); });
+      pintarFoco();
+    }
     ctx.zonaDrop($("#dropFotosP .drop"), async (files) => {
       leer();
       const refs = await ctx.subir(files, $("#dropFotosP .progress"));
@@ -604,7 +660,7 @@
       ctx.guardar(`${refs.length} archivo(s) agregados`);
     });
     ctx.thumbs($("#thumbsP"), b.fotos || [], b.portada, {
-      onCover: async (r) => { leer(); const v = b.portada; b.portada = v && v.id === r.id ? null : { ...r }; await ctx.soltarRef(v); ctx.guardar("Portada actualizada"); },
+      onCover: async (r) => { leer(); const v = b.portada; b.portada = v && v.id === r.id ? null : { ...r }; b.portadaFoco = null; await ctx.soltarRef(v); ctx.guardar("Portada actualizada"); },
       onDelete: async (r, k) => { leer(); b.fotos.splice(k, 1); if (b.portada && b.portada.id === r.id) b.portada = null; await ctx.soltarRef(r); ctx.guardar("Archivo quitado"); },
     });
   }
