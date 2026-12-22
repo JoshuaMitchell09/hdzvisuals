@@ -122,9 +122,16 @@ const ADMIN_PIN = "hdz2026";
   async function guardar(msg) {
     try {
       await H.guardar(data);
+      // Blog, agenda y secciones se publican en línea para todos los visitantes
+      let pub = "local";
+      if (H.publicoRemoto) {
+        try { pub = await H.publicar(data); }
+        catch (e) { console.error(e); pub = "error"; alert("Se guardó en este navegador, pero no se pudo publicar para todos:\n\n" + e.message); }
+      }
       H.data = data;
       H.render(data);
-      if (msg) avisar(msg);
+      if (pub === "sinSesion") avisar("Guardado en este navegador · iniciá sesión para publicarlo");
+      else if (msg) avisar(msg);
     } catch (e) {
       console.error(e);
       alert("No se pudo guardar. Puede que el navegador no tenga espacio disponible.\n\n" + e.message);
@@ -149,7 +156,7 @@ const ADMIN_PIN = "hdz2026";
     return id;
   }
   // Procesa archivos con progreso
-  async function subir(files, prog) {
+  async function subir(files, prog, opts = {}) {
     const out = [];
     const lista = Array.from(files).filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"));
     if (!lista.length) { avisar("Elegí fotos o videos"); return out; }
@@ -159,7 +166,7 @@ const ADMIN_PIN = "hdz2026";
         alert(`"${lista[i].name}" pesa más de 150 MB. Comprimilo antes de subirlo para que la página cargue bien.`);
         continue;
       }
-      try { out.push(await H.agregarArchivo(lista[i])); } catch (e) { console.error(e); alert(`No se pudo agregar "${lista[i].name}": ${e.message}`); }
+      try { out.push(await H.agregarArchivo(lista[i], opts)); } catch (e) { console.error(e); alert(`No se pudo agregar "${lista[i].name}": ${e.message}`); }
     }
     if (prog) prog.textContent = "";
     return out;
@@ -286,7 +293,11 @@ const ADMIN_PIN = "hdz2026";
   }
 
   /* ---------- Secciones del sitio ---------- */
-  function pSecciones() {
+  async function pSecciones() {
+    if (H.publicoRemoto && H._gestion && !(await H._gestion.sesionPrivada())) {
+      $("#crumbs").innerHTML = `<p class="adm__crumbs">Configuración</p><h2>Secciones del sitio</h2>`;
+      return H._gestion.loginPrivado($("#content"), () => { sel = { tipo: "secciones" }; pintar(); });
+    }
     const actual = H.secciones(data);
     $("#crumbs").innerHTML = `<p class="adm__crumbs">Configuración</p><h2>Secciones del sitio</h2>`;
     $("#content").innerHTML = `

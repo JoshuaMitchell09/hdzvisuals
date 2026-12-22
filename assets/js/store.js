@@ -72,6 +72,21 @@ window.HDZ = window.HDZ || {};
   H.remotoPrivado = hayRemoto;
   // Portafolio en Supabase solo si NO está en modo «solo privado»
   H.modo = hayRemoto && !CFG.SUPABASE_SOLO_PRIVADO ? "supabase" : "local";
+  // Blog, agenda y secciones: públicos para todos los visitantes (tabla «sitio» en Supabase),
+  // mientras el portafolio y la galería siguen saliendo de lo publicado en el sitio.
+  H.publicoRemoto = hayRemoto && !!CFG.SUPABASE_SOLO_PRIVADO;
+  const CLAVES_PUBLICAS = ["blog", "eventos", "secciones"];
+  // Lectura liviana (sin cargar la librería de Supabase) para cualquier visitante
+  async function leerPublico() {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 3500);
+    try {
+      const r = await fetch(`${CFG.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/sitio?id=eq.1&select=data`, { headers: { apikey: CFG.SUPABASE_ANON_KEY }, signal: ctl.signal });
+      if (!r.ok) return null;
+      const filas = await r.json();
+      return (filas && filas[0] && filas[0].data) || null;
+    } catch (e) { return null; } finally { clearTimeout(t); }
+  }
   let sbp;
   H.sb = () =>
     sbp ||
@@ -119,10 +134,53 @@ window.HDZ = window.HDZ || {};
     }
     let local = null;
     try { local = await idb.get("estado", "portafolio"); } catch (e) { console.warn("IndexedDB no disponible", e); }
-    if (local) { H.origen = "local"; return local; }
-    if (window.PORTAFOLIO) { H.origen = "publicado"; return JSON.parse(JSON.stringify(window.PORTAFOLIO)); }
-    H.origen = "nuevo";
-    return H.DEFAULT();
+    let base;
+    if (local) { H.origen = "local"; base = local; }
+    else if (window.PORTAFOLIO) { H.origen = "publicado"; base = JSON.parse(JSON.stringify(window.PORTAFOLIO)); }
+    else { H.origen = "nuevo"; base = H.DEFAULT(); }
+    if (H.publicoRemoto) {
+      const pub = await leerPublico();
+      H.publicoEnLinea = !!pub;
+      // ¿Hay publicaciones guardadas solo en este navegador que todavía no están en línea?
+      const enLinea = new Set(((pub && pub.blog) || []).map((b) => b.id));
+      H.blogSoloLocal = ((local && local.blog) || []).filter((b) => !enLinea.has(b.id)).length;
+      if (pub) {
+        for (const k of CLAVES_PUBLICAS) if (pub[k] !== undefined) base[k] = pub[k];
+        // conservar en este navegador lo que todavía no se publicó
+        if (H.blogSoloLocal) base.blog = [...(pub.blog || []), ...local.blog.filter((b) => !enLinea.has(b.id))];
+      }
+    }
+    return base;
+  };
+  // Publica blog, agenda y secciones para todos (requiere sesión de administrador).
+  // Sube antes a Supabase las fotos del blog que estuvieran guardadas solo en este navegador.
+  H.publicar = async (data) => {
+    if (!H.publicoRemoto) return "local";
+    let u = null;
+    try { u = await H.auth.usuario(); } catch (e) { u = null; }
+    if (!u) return "sinSesion";
+    let subidas = 0;
+    for (const b of data.blog || []) {
+      for (const ref of [b.portada, ...(b.fotos || [])].filter(Boolean)) {
+        if (ref.src) continue;
+        const blob = await idb.get("media", ref.id);
+        if (!blob) continue;
+        const r = await subirRemoto(blob, ref.nombre || `${ref.id}.${ref.ext || H.extDe(blob)}`, ref.tipo, ref.id);
+        Object.assign(ref, { src: r.src, ruta: r.ruta, ext: r.ext });
+        subidas++;
+      }
+      // la portada puede ser copia de una foto de la galería: sincronizar su dirección
+      if (b.portada && !b.portada.src) { const f = (b.fotos || []).find((x) => x.id === b.portada.id && x.src); if (f) Object.assign(b.portada, { src: f.src, ruta: f.ruta }); }
+    }
+    if (subidas) await idb.put("estado", "portafolio", data);
+    const sb = await H.sb();
+    const pub = { v: 2 };
+    for (const k of CLAVES_PUBLICAS) if (data[k] !== undefined) pub[k] = data[k];
+    const { error } = await sb.from("sitio").upsert({ id: 1, data: pub, updated_at: new Date().toISOString() });
+    if (error) throw new Error(/row-level security/i.test(error.message) ? "Tu cuenta no tiene permiso para publicar. Volvé a iniciar sesión." : error.message);
+    H.publicoEnLinea = true;
+    H.blogSoloLocal = 0;
+    return "ok";
   };
   H.guardar = async (data) => {
     if (H.modo === "supabase") {
@@ -181,26 +239,31 @@ window.HDZ = window.HDZ || {};
     const out = await new Promise((r) => c.toBlob(r, tipo, 0.88));
     return out && out.size < file.size ? out : file;
   }
+  // Sube un archivo a Supabase Storage (visible para todos) y devuelve su dirección pública
+  async function subirRemoto(blob, nombre, tipo, id = H.uid()) {
+    if (blob.size > 50 * 1024 * 1024) throw new Error("pesa más de 50 MB (límite de Supabase gratis). Comprimilo antes de subirlo.");
+    const sb = await H.sb();
+    const ext = H.extDe(blob, nombre);
+    const ruta = `media/${id}.${ext}`;
+    const { error } = await sb.storage.from(BUCKET).upload(ruta, blob, { contentType: blob.type || undefined, cacheControl: "31536000", upsert: true });
+    if (error) throw new Error(error.message);
+    const { data } = sb.storage.from(BUCKET).getPublicUrl(ruta);
+    return { id, tipo: tipo || (String(blob.type).startsWith("video/") ? "video" : "img"), ext, src: data.publicUrl, ruta, nombre };
+  }
   // Guarda un archivo y devuelve su referencia {id, tipo, ext}
-  H.agregarArchivo = async (file) => {
+  // opts.remoto: subirlo a Supabase para que lo vean todos (fotos del blog)
+  H.agregarArchivo = async (file, opts = {}) => {
     const blob = await optimizar(file);
     const id = H.uid();
-    if (H.modo === "supabase") {
-      if (blob.size > 50 * 1024 * 1024) throw new Error("pesa más de 50 MB (límite de Supabase gratis). Comprimilo antes de subirlo.");
-      const sb = await H.sb();
-      const ext = H.extDe(blob, file.name);
-      const ruta = `media/${id}.${ext}`;
-      const { error } = await sb.storage.from(BUCKET).upload(ruta, blob, { contentType: blob.type || file.type, cacheControl: "31536000", upsert: false });
-      if (error) throw new Error(error.message);
-      const { data } = sb.storage.from(BUCKET).getPublicUrl(ruta);
-      return { id, tipo: file.type.startsWith("video/") ? "video" : "img", ext, src: data.publicUrl, ruta, nombre: file.name };
+    if (H.modo === "supabase" || (opts.remoto && H.publicoRemoto)) {
+      return subirRemoto(blob, file.name, file.type.startsWith("video/") ? "video" : "img", id);
     }
     await idb.put("media", id, blob);
     urls.set(id, URL.createObjectURL(blob));
     return { id, tipo: file.type.startsWith("video/") ? "video" : "img", ext: H.extDe(blob, file.name), nombre: file.name };
   };
   H.borrarArchivo = async (ref) => {
-    if (ref && ref.ruta && H.modo === "supabase") {
+    if (ref && ref.ruta && hayRemoto) {
       try { const sb = await H.sb(); await sb.storage.from(BUCKET).remove([ref.ruta]); } catch (e) { console.warn(e); }
       return;
     }

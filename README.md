@@ -101,3 +101,11 @@ cada visita, qué artistas o crónicas se abren, de dónde llegan, el tipo de di
 clics a WhatsApp o pedidos de cotización. Sin cookies ni datos personales; no cuenta las visitas
 desde los dispositivos donde se entró al panel, ni las pruebas locales (solo cuenta en https;
 para probar localmente, agregá `?medir=1` a la dirección). Se ve en el panel → **Estadísticas**.
+
+## Blog, agenda y secciones para todos
+
+Con `SUPABASE_SOLO_PRIVADO: true`, lo que se guarda en **Blog**, **Agenda** y **Secciones del sitio**
+se publica al instante en Supabase (tabla `sitio`, fotos en el bucket `portafolio`) y lo ve cualquier
+visitante. Para editarlo hay que iniciar sesión con la cuenta de administrador. Si quedó algo guardado
+solo en un navegador, el Blog muestra el botón «Publicar para todos». El portafolio y la galería siguen
+saliendo de `assets/portafolio.js`.

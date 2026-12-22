@@ -483,8 +483,12 @@
     ctx.sel({ tipo: "blog", id: p.id });
     ctx.guardar("Borrador creado");
   }
-  function blog(ctx, sel) {
+  async function blog(ctx, sel) {
     const { $, esc, data } = ctx;
+    if (H.publicoRemoto && !(await sesionPrivada())) {
+      $("#crumbs").innerHTML = `<p class="adm__crumbs">Contenido</p><h2>Blog</h2>`;
+      return loginPrivado($("#content"), () => ctx.ir(sel));
+    }
     data.blog = data.blog || [];
     const post = sel.id && data.blog.find((b) => b.id === sel.id);
     if (post) return editorPost(ctx, post);
@@ -493,6 +497,7 @@
       <div class="adm__card">
         <h3>Publicaciones <button class="abtn abtn--pink abtn--sm" id="nuevoPost">＋ Nueva publicación</button></h3>
         <p class="help">Crónicas de conciertos y partidos con fotos. Los borradores no se ven en la página.</p>
+        ${H.blogSoloLocal ? `<div class="adm__card adm__card--warn" style="margin:.6rem 0 1rem">Hay ${H.blogSoloLocal} ${H.blogSoloLocal === 1 ? "publicación guardada" : "publicaciones guardadas"} solo en este navegador: nadie más las ve todavía. <button class="abtn abtn--sm abtn--pink" id="publicarAhora">Publicar para todos</button></div>` : ""}
         ${data.blog.length ? `<div class="plist">${data.blog.map((b) => `
           <button class="prow" data-p="${esc(b.id)}">
             <span class="prow__img">${ctx.miniatura(b.portada || (b.fotos || [])[0])}</span>
@@ -502,6 +507,7 @@
           </button>`).join("")}</div>` : '<div class="adm__empty">Todavía no hay publicaciones. Creá la primera: por ejemplo, la crónica del último concierto.</div>'}
       </div>`;
     $("#nuevoPost").addEventListener("click", () => nuevoPost(ctx));
+    $("#publicarAhora")?.addEventListener("click", async (e) => { e.target.disabled = true; e.target.textContent = "Publicando…"; await ctx.guardar("Publicado: ya lo ve cualquier persona"); });
     $("#content").querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => ctx.ir({ tipo: "blog", id: b.dataset.p })));
   }
   function editorPost(ctx, b) {
@@ -610,7 +616,7 @@
     });
     ctx.zonaDrop($("#dropPortadaP .drop"), async (files) => {
       leer();
-      const [ref] = await ctx.subir([files[0]], $("#dropPortadaP .progress"));
+      const [ref] = await ctx.subir([files[0]], $("#dropPortadaP .progress"), { remoto: true });
       if (!ref) return;
       const viejo = b.portada; b.portada = ref; b.portadaFoco = null; await ctx.soltarRef(viejo);
       ctx.guardar("Portada actualizada");
@@ -654,7 +660,7 @@
     }
     ctx.zonaDrop($("#dropFotosP .drop"), async (files) => {
       leer();
-      const refs = await ctx.subir(files, $("#dropFotosP .progress"));
+      const refs = await ctx.subir(files, $("#dropFotosP .progress"), { remoto: true });
       if (!refs.length) return;
       b.fotos = (b.fotos || []).concat(refs);
       ctx.guardar(`${refs.length} archivo(s) agregados`);
@@ -668,8 +674,12 @@
   /* =========================================================
    * AGENDA
    * ========================================================= */
-  function agenda(ctx, sel) {
+  async function agenda(ctx, sel) {
     const { $, esc, data } = ctx;
+    if (H.publicoRemoto && !(await sesionPrivada())) {
+      $("#crumbs").innerHTML = `<p class="adm__crumbs">Contenido</p><h2>Agenda de eventos</h2>`;
+      return loginPrivado($("#content"), () => ctx.ir(sel));
+    }
     data.eventos = data.eventos || [];
     const editando = sel.id && data.eventos.find((e) => e.id === sel.id);
     const e = editando || { nombre: "", tipo: "concierto", fecha: "", hora: "", lugar: "", ciudad: "", enlace: "", nota: "", publico: true };
@@ -872,7 +882,7 @@
   }
 
   // Funciones compartidas con admin-facturas.js
-  H._gestion = { loginPrivado, errorPrivado, cargarConta, guardarConta, dinero, fechaCorta, hoyISO, num, descargar, TIPOS_EV, METODOS };
+  H._gestion = { sesionPrivada, loginPrivado, errorPrivado, cargarConta, guardarConta, dinero, fechaCorta, hoyISO, num, descargar, TIPOS_EV, METODOS };
 
   H.adminPaginas = { dashboard, blog, agenda, conta: contabilidad, stats: estadisticas };
 })();
