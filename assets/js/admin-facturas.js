@@ -224,10 +224,12 @@
     const listo = () => setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 350);
     if (doc.readyState === "complete") listo(); else fr.onload = listo;
   }
+  // «La Adelita» → completo; «Juan Pérez Mora» → «Juan»
+  const saludo = (n) => { const p = String(n).trim().split(/\s+/); return p[0].length <= 3 || p.length <= 2 && /^[A-ZÁÉÍÓÚÑ]{2,}$/.test(p[0]) ? p.slice(0, 3).join(" ") : p[0]; };
   function mensajeWa(d) {
     const e = fd.emisor, t = total(d), m = d.moneda || "CRC";
     const lineas = [
-      `¡Hola${d.cliente?.nombre ? " " + d.cliente.nombre.split(" ")[0] : ""}! Te comparto la ${d.tipo === "factura" ? (e.titulo || "factura").toLowerCase() : "cotización"} ${d.numero} de HDZVisuals:`,
+      `¡Hola${d.cliente?.nombre ? " " + saludo(d.cliente.nombre) : ""}! Te comparto la ${d.tipo === "factura" ? (e.titulo || "factura").toLowerCase() : "cotización"} ${d.numero} de HDZVisuals:`,
       "",
       ...(d.lineas || []).filter((l) => l.desc).map((l) => `• ${l.desc}${+l.cant > 1 ? ` x${l.cant}` : ""}: ${plata((+l.cant || 0) * (+l.precio || 0), m)}`),
       "",
@@ -236,9 +238,121 @@
       d.tipo === "factura" && e.sinpe ? `SINPE Móvil: ${e.sinpe}${e.nombre ? " (" + e.nombre + ")" : ""}` : "",
       d.tipo === "factura" && e.iban ? `IBAN: ${e.iban}` : "",
       "",
-      "Te adjunto el PDF. ¡Gracias! 📸",
+      "Te adjunto el PDF de la factura. ¡Gracias! 📸",
     ];
     return lineas.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n");
+  }
+
+  // Correo: asunto y texto (sin el formato de WhatsApp)
+  function mensajeCorreo(d) {
+    const e = fd.emisor, t = total(d), m = d.moneda || "CRC";
+    const nombreDoc = d.tipo === "factura" ? (e.titulo || "Factura") : "Cotización";
+    const asunto = `${nombreDoc} ${d.numero} · HDZVisuals`;
+    const cuerpo = [
+      `Hola${d.cliente?.nombre ? " " + saludo(d.cliente.nombre) : ""},`,
+      "",
+      `Te adjunto la ${nombreDoc.toLowerCase()} ${d.numero} de HDZVisuals${d.eventoNombre ? ` por ${d.eventoNombre}` : ""}.`,
+      "",
+      ...(d.lineas || []).filter((l) => l.desc).map((l) => `- ${l.desc}${+l.cant > 1 ? ` x${l.cant}` : ""}: ${plata((+l.cant || 0) * (+l.precio || 0), m)}`),
+      "",
+      `Total: ${plata(t.total, m)}`,
+      d.tipo === "factura" ? `Vence: ${G().fechaCorta(d.fechaVence)}` : `Válida hasta: ${G().fechaCorta(d.fechaVence)}`,
+      d.tipo === "factura" && e.sinpe ? `SINPE Móvil: ${e.sinpe}${e.nombre ? " (" + e.nombre + ")" : ""}` : "",
+      d.tipo === "factura" && e.iban ? `IBAN: ${e.iban}${e.banco ? " · " + e.banco : ""}` : "",
+      "",
+      "¡Gracias por confiar en HDZVisuals!",
+      e.nombre || "HDZVisuals",
+      e.telefono ? `WhatsApp ${e.telefono}` : "",
+    ];
+    return { asunto, cuerpo: cuerpo.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n") };
+  }
+
+  /* ---------- PDF como archivo (para adjuntarlo) ---------- */
+  const cargarJS = (src) => new Promise((ok, mal) => {
+    if (document.querySelector(`script[src="${src}"]`)) return ok();
+    const sc = document.createElement("script"); sc.src = src; sc.onload = ok; sc.onerror = () => mal(new Error("No se pudo cargar " + src.split("/")[4]));
+    document.head.appendChild(sc);
+  });
+  async function generarPDF(d) {
+    await cargarJS("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js");
+    await cargarJS("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
+    const fr = document.createElement("iframe");
+    fr.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;visibility:hidden;";
+    document.body.appendChild(fr);
+    try {
+      const doc = fr.contentDocument;
+      doc.open();
+      // html2canvas no dibuja texto con degradado: en el PDF el total va en rosado
+      doc.write(htmlDocumento(d).replace("</style>", ".tot .g span:last-child{background:none!important;color:#f04a72!important;-webkit-text-fill-color:#f04a72}.tit h1{line-height:1.15!important}.tit .num{margin-top:10px!important}.marca b{line-height:1.25!important}.marca small{margin-top:7px!important}thead th{box-shadow:1px 0 0 #07080d,-1px 0 0 #07080d}@media screen{body{background:#fff!important;padding:0!important}.hoja{box-shadow:none!important}}</style>"));
+      doc.close();
+      await new Promise((ok) => (doc.readyState === "complete" ? ok() : (fr.onload = ok)));
+      try { await doc.fonts.ready; } catch (e) { /* sin fuentes web */ }
+      await Promise.all([...doc.images].map((i) => (i.complete ? 0 : new Promise((ok) => { i.onload = i.onerror = ok; }))));
+      await new Promise((ok) => setTimeout(ok, 150));
+      const hoja = doc.querySelector(".hoja");
+      const canvas = await window.html2canvas(hoja, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: 794 });
+      const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
+      const W = 210, H = 297, alto = (canvas.height * W) / canvas.width;
+      const img = canvas.toDataURL("image/jpeg", 0.92);
+      for (let y = 0, pag = 0; y < alto - 0.5; y += H, pag++) {
+        if (pag) pdf.addPage();
+        pdf.addImage(img, "JPEG", 0, -y, W, alto);
+      }
+      return pdf.output("blob");
+    } finally { fr.remove(); }
+  }
+  const nombrePDF = (d) => `${d.tipo === "factura" ? "Factura" : "Cotizacion"} ${d.numero} HDZVisuals${d.cliente?.nombre ? " - " + d.cliente.nombre : ""}.pdf`.replace(/[\\/:*?"<>|]/g, "");
+  const descargarBlob = (blob, nombre) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000); };
+  const copiar = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } };
+
+  // Ventana de envío: primero se arma el PDF, luego un toque comparte (el navegador lo exige)
+  async function enviar(ctx, d, canal) {
+    const correo = (d.cliente?.correo || "").trim();
+    if (canal === "correo" && !correo) return ctx.avisar("Falta el correo del cliente: escribilo en «Correo» y volvé a intentar");
+    const ov = document.createElement("div");
+    ov.className = "fenv";
+    ov.innerHTML = `<div class="fenv__box" role="dialog" aria-modal="true"><button class="fenv__x" aria-label="Cerrar">&times;</button>
+      <h3>${canal === "wa" ? "💬 Enviar por WhatsApp" : "✉ Enviar por correo"}</h3><div class="fenv__body"><p class="help">Preparando el PDF de ${esc(d.numero)}…</p></div></div>`;
+    document.body.appendChild(ov);
+    const cerrarOv = () => ov.remove();
+    ov.querySelector(".fenv__x").onclick = cerrarOv;
+    ov.addEventListener("click", (e) => { if (e.target === ov) cerrarOv(); });
+    const body = ov.querySelector(".fenv__body");
+    let blob;
+    try { blob = await generarPDF(d); }
+    catch (e) { console.error(e); body.innerHTML = `<p class="help">No se pudo armar el PDF (${esc(e.message)}). Usá «Ver / guardar PDF» y adjuntalo a mano.</p>`; return; }
+    const file = new File([blob], nombrePDF(d), { type: "application/pdf" });
+    const puedeCompartir = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    const tel = telWa(d.cliente?.telefono);
+    const texto = canal === "wa" ? mensajeWa(d) : mensajeCorreo(d).cuerpo;
+    const { asunto } = mensajeCorreo(d);
+    const abrirWa = () => window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`, "_blank", "noopener");
+    const mailto = `mailto:${encodeURIComponent(correo)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`;
+    const kb = Math.max(1, Math.round(blob.size / 1024));
+    body.innerHTML = `
+      <div class="fenv__pdf"><span>PDF</span><div><b>${esc(file.name)}</b><small>${kb} KB · listo para adjuntar</small></div></div>
+      ${canal === "correo" ? `<p class="help">Para: <b>${esc(correo)}</b><br>Asunto: ${esc(asunto)}</p>` : `<p class="help">${tel ? `Para: <b>${esc(d.cliente.telefono)}</b>` : "No hay teléfono del cliente: vas a elegir el chat en WhatsApp."}</p>`}
+      ${puedeCompartir ? `
+        <button class="abtn abtn--pink" id="fCompartir">${canal === "wa" ? "Compartir el PDF por WhatsApp" : "Compartir el PDF por correo"}</button>
+        <p class="help">Se abre el menú de compartir: elegí <b>${canal === "wa" ? "WhatsApp" : "Gmail o Correo"}</b>${canal === "wa" ? " y el chat del cliente" : ` y escribí <b>${esc(correo)}</b> como destinatario`}. El mensaje queda copiado por si la app no lo pega: mantené presionado y «Pegar».</p>
+        <div class="adm__row"><button class="abtn abtn--sm" id="fAbrir">${canal === "wa" ? "Solo abrir el chat con el mensaje" : "Abrir correo con destinatario y mensaje"}</button><button class="abtn abtn--sm" id="fBajar">⬇ Descargar PDF</button></div>`
+      : `
+        <button class="abtn abtn--pink" id="fAbrir">${canal === "wa" ? "Descargar PDF y abrir WhatsApp" : "Descargar PDF y abrir el correo"}</button>
+        <p class="help">Se descarga el PDF y se abre ${canal === "wa" ? "WhatsApp con el mensaje listo" : "tu correo con el destinatario, el asunto y el mensaje listos"}. <b>Arrastrá el PDF descargado</b> ${canal === "wa" ? "al chat" : "al correo"} (o usá el clip 📎) y enviá.</p>
+        <div class="adm__row"><button class="abtn abtn--sm" id="fBajar">⬇ Solo descargar PDF</button></div>`}`;
+    body.querySelector("#fBajar")?.addEventListener("click", () => descargarBlob(blob, file.name));
+    body.querySelector("#fCompartir")?.addEventListener("click", async () => {
+      await copiar(canal === "correo" ? correo : texto);
+      try {
+        await navigator.share(canal === "wa" ? { files: [file], text: texto } : { files: [file], title: asunto, text: texto });
+        ctx.avisar("¡Listo! PDF compartido"); cerrarOv();
+      } catch (e) { if (e.name !== "AbortError") ctx.avisar("No se pudo compartir: " + e.message); }
+    });
+    body.querySelector("#fAbrir")?.addEventListener("click", async () => {
+      if (!puedeCompartir) descargarBlob(blob, file.name);
+      if (canal === "wa") abrirWa(); else location.href = mailto;
+      if (!puedeCompartir) ctx.avisar("PDF descargado: adjuntalo y enviá");
+    });
   }
 
   /* =========================================================
@@ -351,6 +465,7 @@
         <div class="adm__row">
           <button class="abtn abtn--pink" id="pdf">🖨 Ver / guardar PDF</button>
           <button class="abtn" id="wa">💬 Enviar por WhatsApp</button>
+          <button class="abtn" id="mail">✉ Enviar por correo</button>
           ${esF && d.estado === "borrador" ? '<button class="abtn" id="emitir">✓ Emitir factura</button>' : ""}
           ${esF && d.estado === "enviada" ? '<button class="abtn" id="pagar">₡ Marcar como pagada</button>' : ""}
           ${!esF && d.estado !== "aceptada" ? '<button class="abtn" id="convertir">→ Convertir en factura</button>' : ""}
@@ -454,12 +569,8 @@
     const persistir = async (msg) => { leer(); recordarCliente(d.cliente); await guardar(ctx, msg); };
     $("#guardarDoc").addEventListener("click", async () => { await persistir("Guardado"); await sincronizarConta(d); ctx.ir({ tipo: "facturas", id: d.id }); });
     $("#pdf").addEventListener("click", async () => { await persistir(); imprimir(d); });
-    $("#wa").addEventListener("click", async () => {
-      await persistir();
-      const tel = telWa(d.cliente?.telefono);
-      window.open(`https://wa.me/${tel}?text=${encodeURIComponent(mensajeWa(d))}`, "_blank", "noopener");
-      if (!tel) ctx.avisar("No hay teléfono del cliente: elegí el chat en WhatsApp");
-    });
+    $("#wa").addEventListener("click", async () => { await persistir(); enviar(ctx, d, "wa"); });
+    $("#mail").addEventListener("click", async () => { await persistir(); enviar(ctx, d, "correo"); });
     $("#emitir")?.addEventListener("click", async () => {
       leer();
       if (!d.cliente.nombre) return ctx.avisar("Falta el nombre del cliente");
@@ -579,5 +690,5 @@
   H.adminPaginas = H.adminPaginas || {};
   H.adminPaginas.facturas = pagina;
   // Para pruebas / vista previa
-  H._facturas = { htmlDocumento: (d) => htmlDocumento(d), cargar };
+  H._facturas = { htmlDocumento: (d) => htmlDocumento(d), cargar, generarPDF: (d) => generarPDF(d), mensajeCorreo: (d) => mensajeCorreo(d) };
 })();

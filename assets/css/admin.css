@@ -423,3 +423,16 @@
 .sobre-foto { display: grid; grid-template-columns: 140px 1fr; gap: 1.2rem; align-items: start; }
 .sobre-foto img { width: 140px; aspect-ratio: 4/5; object-fit: cover; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); }
 @media (max-width: 560px) { .sobre-foto { grid-template-columns: 1fr; } }
+
+/* Ventana para enviar facturas */
+.fenv { position: fixed; inset: 0; z-index: 400; background: rgba(4,5,9,.72); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 1rem; }
+.fenv__box { position: relative; width: min(460px, 100%); background: #10121a; border: 1px solid rgba(255,255,255,.1); border-radius: 18px; padding: 1.4rem 1.4rem 1.2rem; color: #f3f4f7; box-shadow: 0 30px 80px -20px rgba(0,0,0,.7); font-family: inherit; }
+.fenv__box h3 { font-size: 1.05rem; margin: 0 2rem .9rem 0; }
+.fenv__x { position: absolute; top: .8rem; right: .8rem; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(255,255,255,.08); color: #fff; font-size: 1.2rem; cursor: pointer; }
+.fenv__body { display: grid; gap: .8rem; }
+.fenv__body .abtn--pink { width: 100%; justify-content: center; padding: .85rem 1rem; }
+.fenv__body .help { margin: 0; line-height: 1.5; }
+.fenv__pdf { display: flex; align-items: center; gap: .8rem; padding: .75rem .9rem; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); }
+.fenv__pdf span { flex: none; width: 40px; height: 48px; border-radius: 6px; background: #f04a72; color: #fff; font-size: .7rem; font-weight: 800; display: grid; place-items: center; letter-spacing: .05em; }
+.fenv__pdf b { display: block; font-size: .85rem; word-break: break-word; }
+.fenv__pdf small { color: #9aa0b4; font-size: .75rem; }
