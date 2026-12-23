@@ -131,6 +131,7 @@ const ADMIN_PIN = "hdz2026";
       H.data = data;
       H.render(data);
       if (pub === "sinSesion") avisar("Guardado en este navegador · iniciá sesión para publicarlo");
+      else if (pub === "ok") avisar(msg ? `${msg} · en línea para todos` : "Publicado: ya lo ve cualquier persona");
       else if (msg) avisar(msg);
     } catch (e) {
       console.error(e);

@@ -416,3 +416,6 @@
 .fp__box img, .fp__box video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(var(--z, 1)); }
 .fp figcaption { font-family: var(--mono); font-size: .58rem; letter-spacing: .08em; color: var(--muted); margin-top: .3rem; text-transform: uppercase; }
 @media (max-width: 900px) { .foco__grid { grid-template-columns: minmax(0, 1fr); } }
+
+.priv--ok { border-color: rgba(10,214,156,.35); background: rgba(10,214,156,.08); }
+.priv--ok b { color: #49e3b3; }

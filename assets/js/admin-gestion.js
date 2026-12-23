@@ -493,21 +493,32 @@
     const post = sel.id && data.blog.find((b) => b.id === sel.id);
     if (post) return editorPost(ctx, post);
     $("#crumbs").innerHTML = `<p class="adm__crumbs">Contenido</p><h2>Blog</h2>`;
+    // Estado real: qué crónicas ve hoy cualquier visitante (consulta en línea en este momento)
+    let estadoEnLinea = null;
+    if (H.publicoRemoto) {
+      $("#content").innerHTML = `<p class="adm__crumbs">Revisando qué está en línea…</p>`;
+      const pub = await H.leerPublico();
+      const ids = new Set(((pub && pub.blog) || []).filter((x) => x.publicado).map((x) => x.id));
+      const pendientes = data.blog.filter((x) => x.publicado && !ids.has(x.id));
+      estadoEnLinea = { ids, pendientes, ok: pub !== null || true };
+    }
     $("#content").innerHTML = `
       <div class="adm__card">
         <h3>Publicaciones <button class="abtn abtn--pink abtn--sm" id="nuevoPost">＋ Nueva publicación</button></h3>
         <p class="help">Crónicas de conciertos y partidos con fotos. Los borradores no se ven en la página.</p>
-        ${H.blogSoloLocal ? `<div class="adm__card adm__card--warn" style="margin:.6rem 0 1rem">Hay ${H.blogSoloLocal} ${H.blogSoloLocal === 1 ? "publicación guardada" : "publicaciones guardadas"} solo en este navegador: nadie más las ve todavía. <button class="abtn abtn--sm abtn--pink" id="publicarAhora">Publicar para todos</button></div>` : ""}
+        ${estadoEnLinea ? (estadoEnLinea.pendientes.length
+          ? `<div class="adm__card adm__card--warn" style="margin:.6rem 0 1rem"><b>${estadoEnLinea.pendientes.length} ${estadoEnLinea.pendientes.length === 1 ? "crónica publicada todavía no está en línea" : "crónicas publicadas todavía no están en línea"}</b>: los visitantes no ${estadoEnLinea.pendientes.length === 1 ? "la" : "las"} ven. <button class="abtn abtn--sm abtn--pink" id="publicarAhora">Publicar para todos</button></div>`
+          : `<p class="priv priv--ok" style="margin:.4rem 0 1rem"><b>✓ En línea</b><span>${estadoEnLinea.ids.size} ${estadoEnLinea.ids.size === 1 ? "crónica visible" : "crónicas visibles"} para cualquier visitante</span></p>`) : ""}
         ${data.blog.length ? `<div class="plist">${data.blog.map((b) => `
           <button class="prow" data-p="${esc(b.id)}">
             <span class="prow__img">${ctx.miniatura(b.portada || (b.fotos || [])[0])}</span>
             <span class="prow__txt"><b>${esc(b.titulo || "Sin título")}</b><small>${esc(TIPOS_POST[b.tipo] || "")} · ${fechaCorta(b.fecha)} · ${(b.fotos || []).length} fotos</small></span>
             ${b.destacado ? '<span class="chip chip--star">★ Destacada</span>' : ""}
-            <span class="chip ${b.publicado ? "chip--ok" : ""}">${b.publicado ? "Publicado" : "Borrador"}</span>
+            ${estadoEnLinea && b.publicado ? (estadoEnLinea.ids.has(b.id) ? '<span class="chip chip--ok">En línea</span>' : '<span class="chip chip--warn">Solo en este navegador</span>') : `<span class="chip ${b.publicado ? "chip--ok" : ""}">${b.publicado ? "Publicado" : "Borrador"}</span>`}
           </button>`).join("")}</div>` : '<div class="adm__empty">Todavía no hay publicaciones. Creá la primera: por ejemplo, la crónica del último concierto.</div>'}
       </div>`;
     $("#nuevoPost").addEventListener("click", () => nuevoPost(ctx));
-    $("#publicarAhora")?.addEventListener("click", async (e) => { e.target.disabled = true; e.target.textContent = "Publicando…"; await ctx.guardar("Publicado: ya lo ve cualquier persona"); });
+    $("#publicarAhora")?.addEventListener("click", async (e) => { e.target.disabled = true; e.target.textContent = "Publicando…"; await ctx.guardar(); ctx.ir({ tipo: "blog" }); });
     $("#content").querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", () => ctx.ir({ tipo: "blog", id: b.dataset.p })));
   }
   function editorPost(ctx, b) {

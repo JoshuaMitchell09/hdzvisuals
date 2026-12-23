@@ -152,6 +152,7 @@ window.HDZ = window.HDZ || {};
     }
     return base;
   };
+  H.leerPublico = leerPublico;
   // Publica blog, agenda y secciones para todos (requiere sesión de administrador).
   // Sube antes a Supabase las fotos del blog que estuvieran guardadas solo en este navegador.
   H.publicar = async (data) => {
