@@ -218,6 +218,7 @@ const ADMIN_PIN = "hdz2026";
     intro: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/>',
     secciones: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
     stats: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    sobre: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>',
     candado: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   };
   const navi = (k) => `<svg class="adm__ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAVI[k]}</svg>`;
@@ -241,6 +242,7 @@ const ADMIN_PIN = "hdz2026";
               .map(([k, t, n]) => `<button class="adm__item ${sel.tipo === k ? "is-on" : ""}" data-pag="${k}">${navi(k)}${t}${n !== "" && n !== "lock" ? ` <em>${n}</em>` : ""}</button>`).join("")}
             <p class="adm__group">Inicio</p>
             <button class="adm__item ${sel.tipo === "intro" ? "is-on" : ""}" data-go="intro">${navi("intro")}Videos de intro <em>${(data.intros || []).length || (data.intro ? 1 : 0)}</em></button>
+            <button class="adm__item ${sel.tipo === "sobre" ? "is-on" : ""}" data-sobre>${navi("sobre")}Sobre mí</button>
             <button class="adm__item ${sel.tipo === "secciones" ? "is-on" : ""}" data-sec>${navi("secciones")}Secciones del sitio</button>
             <p class="adm__group">Categorías</p>
             ${data.categorias.map((c, i) => `
@@ -270,6 +272,7 @@ const ADMIN_PIN = "hdz2026";
     $("#cerrarAdm").addEventListener("click", cerrar);
     $$("[data-go]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "intro" }; pintar(); }));
     $$("[data-sec]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "secciones" }; pintar(); }));
+    $$("[data-sobre]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "sobre" }; pintar(); }));
     $$("[data-pag]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: b.dataset.pag }; pintar(); }));
     $$("[data-cat]").forEach((b) => b.addEventListener("click", () => { sel = { tipo: "cat", id: b.dataset.cat }; pintar(); }));
     $("#addCat").addEventListener("click", nuevaCategoria);
@@ -287,6 +290,7 @@ const ADMIN_PIN = "hdz2026";
     const pag = (H.adminPaginas || {})[sel.tipo];
     if (pag) pag(ctx(), sel);
     else if (sel.tipo === "secciones") pSecciones();
+    else if (sel.tipo === "sobre") pSobre();
     else if (sel.tipo === "intro") pIntro();
     else if (sel.tipo === "cat") pCategoria(cat(sel.id));
     else pArtista(cat(sel.cat), cat(sel.cat).artistas.find((a) => a.id === sel.id));
@@ -324,6 +328,84 @@ const ADMIN_PIN = "hdz2026";
       data.secciones[c.dataset.k] = c.checked;
       guardar(c.checked ? "Sección visible" : "Sección oculta");
     }));
+  }
+
+  /* ---------- Sobre mí ---------- */
+  async function pSobre() {
+    $("#crumbs").innerHTML = `<p class="adm__crumbs">Inicio</p><h2>Sobre mí</h2>`;
+    if (H.publicoRemoto && H._gestion && !(await H._gestion.sesionPrivada())) {
+      return H._gestion.loginPrivado($("#content"), () => { sel = { tipo: "sobre" }; pintar(); });
+    }
+    // valores actuales: lo guardado o, si no hay, lo que muestra la página
+    const txt = (id) => { const el = document.getElementById(id); return el ? el.innerHTML.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/[ \t]+\n/g, "\n").replace(/\n[ \t]+/g, "\n").trim() : ""; };
+    const parrafos = () => [...document.querySelectorAll("#sobreTexto p")].map((p) => p.textContent.replace(/\s+/g, " ").trim()).join("\n\n");
+    const s = data.sobre || {};
+    const v = {
+      etiqueta: s.etiqueta || txt("sobreEtiqueta"), titulo: s.titulo || txt("sobreTitulo"), texto: s.texto || parrafos(),
+      badge: s.badge || txt("sobreBadge"), badgeTxt: s.badgeTxt || txt("sobreBadgeTxt"), badgeOculto: s.badgeOculto === true,
+    };
+    let foto = s.foto || null;
+    const fotoActual = () => (foto && H.url(foto)) || document.getElementById("sobreFoto")?.getAttribute("src") || "assets/img/perfil.jpg";
+    $("#content").innerHTML = `
+      <div class="adm__card">
+        <h3>Texto de la sección</h3>
+        <p class="help">Lo que escribas aquí reemplaza el texto de «Sobre mí» en la página${H.publicoRemoto ? " y lo ve cualquier visitante al guardar" : ""}.</p>
+        <div class="adm__fields">
+          <label style="grid-column:1/-1">Etiqueta pequeña (arriba del título)<input type="text" id="sEtiqueta" maxlength="40" value="${esc(v.etiqueta)}" /></label>
+          <label style="grid-column:1/-1">Título · usá Enter para partirlo en dos líneas<textarea id="sTitulo" rows="2" maxlength="120">${esc(v.titulo)}</textarea></label>
+          <label style="grid-column:1/-1">Texto · dejá una línea en blanco entre párrafos<textarea id="sTexto" rows="9">${esc(v.texto)}</textarea></label>
+        </div>
+      </div>
+      <div class="adm__card">
+        <h3>Foto</h3>
+        <div class="sobre-foto">
+          <img id="sFotoPrev" src="${esc(fotoActual())}" alt="" />
+          <div>
+            <p class="help">Vertical (4:5) se ve mejor. Si no subís una, queda la foto actual.</p>
+            ${drop("Cambiar foto", false, "image/*", true)}
+            ${foto ? '<button class="abtn abtn--sm" id="sFotoQuitar" style="margin-top:.6rem">Volver a la foto original</button>' : ""}
+          </div>
+        </div>
+      </div>
+      <div class="adm__card">
+        <h3>Etiqueta rosada sobre la foto</h3>
+        <div class="adm__fields">
+          <label style="grid-column:1/-1">Texto grande<input type="text" id="sBadge" maxlength="6" value="${esc(v.badge)}" /></label>
+          <label style="grid-column:1/-1">Texto pequeño · Enter para dos líneas<textarea id="sBadgeTxt" rows="2" maxlength="60">${esc(v.badgeTxt)}</textarea></label>
+          <label class="check" style="grid-column:1/-1"><input type="checkbox" id="sBadgeVer" ${v.badgeOculto ? "" : "checked"} /> Mostrar la etiqueta</label>
+        </div>
+      </div>
+      <div class="adm__row" style="margin-top:1rem">
+        <button class="abtn abtn--pink" id="sGuardar">Guardar cambios</button>
+        ${data.sobre ? '<button class="abtn abtn--sm abtn--danger" id="sReset">Volver al texto original</button>' : ""}
+        <a class="abtn abtn--sm" href="#sobre-mi" id="sVer">Ver en la página</a>
+      </div>`;
+    zonaDrop($(".drop"), async (files) => {
+      const refs = await subir(files, $(".progress"), { remoto: true });
+      if (!refs.length) return;
+      foto = refs[0];
+      await H.resolver({ categorias: [], sobre: { foto } });
+      $("#sFotoPrev").src = fotoActual();
+      avisar("Foto lista · tocá «Guardar cambios»");
+    });
+    $("#sFotoQuitar")?.addEventListener("click", () => { foto = null; $("#sFotoPrev").src = "assets/img/perfil.jpg"; $("#sFotoQuitar").remove(); avisar("Se usará la foto original al guardar"); });
+    $("#sGuardar").addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      data.sobre = {
+        etiqueta: $("#sEtiqueta").value.trim(), titulo: $("#sTitulo").value.trim(), texto: $("#sTexto").value.trim(),
+        badge: $("#sBadge").value.trim(), badgeTxt: $("#sBadgeTxt").value.trim(), badgeOculto: !$("#sBadgeVer").checked,
+        foto: foto || null,
+      };
+      await guardar("«Sobre mí» actualizado");
+      sel = { tipo: "sobre" }; pintar();
+    });
+    $("#sReset")?.addEventListener("click", async () => {
+      if (!confirm("¿Volver al texto y la foto originales de «Sobre mí»?")) return;
+      data.sobre = null;
+      await guardar("«Sobre mí» volvió al original");
+      sel = { tipo: "sobre" }; pintar();
+    });
+    $("#sVer").addEventListener("click", (e) => { e.preventDefault(); cerrar(); setTimeout(() => document.getElementById("sobre-mi")?.scrollIntoView({ behavior: "smooth" }), 300); });
   }
 
   /* ---------- Intro ---------- */

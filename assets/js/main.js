@@ -959,6 +959,32 @@
     $$("[data-seccion]").forEach((el) => (el.hidden = !s[el.dataset.seccion] || (el.dataset.siHay && !hay[el.dataset.siHay])));
   }
 
+  // «Sobre mí»: textos y foto editables desde el panel (si no hay nada guardado, queda lo del HTML)
+  const SOBRE_ORIGINAL = {};
+  function renderSobre() {
+    const ids = ["sobreEtiqueta", "sobreTitulo", "sobreTexto", "sobreBadge", "sobreBadgeTxt"];
+    ids.forEach((id) => { const el = document.getElementById(id); if (el && !(id in SOBRE_ORIGINAL)) SOBRE_ORIGINAL[id] = el.innerHTML; });
+    const img = document.getElementById("sobreFoto");
+    if (img && !SOBRE_ORIGINAL.foto) SOBRE_ORIGINAL.foto = img.getAttribute("src");
+    const s = data.sobre || {};
+    const e = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const lineas = (t) => e(t).replace(/\n/g, "<br />");
+    const poner = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v && String(v).trim() ? v : SOBRE_ORIGINAL[id]; };
+    poner("sobreEtiqueta", s.etiqueta && e(s.etiqueta));
+    poner("sobreTitulo", s.titulo && lineas(s.titulo));
+    poner("sobreTexto", s.texto && s.texto.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).map((x) => `<p>${lineas(x)}</p>`).join(""));
+    poner("sobreBadge", s.badge && e(s.badge));
+    poner("sobreBadgeTxt", s.badgeTxt && lineas(s.badgeTxt));
+    const badge = document.querySelector(".about__badge");
+    if (badge) badge.hidden = s.badgeOculto === true;
+    if (img) {
+      const url = s.foto ? H.url(s.foto) : "";
+      const nuevo = url || SOBRE_ORIGINAL.foto;
+      if (img.getAttribute("src") !== nuevo) img.src = nuevo;
+      if (s.foco) H.aplicarFoco ? H.aplicarFoco(img, s.foco) : null;
+    }
+  }
+
   /* =========================================================
    * Render general (también lo llama el panel de administración)
    * ========================================================= */
@@ -970,6 +996,7 @@
     renderPaneles();
     renderMomentos();
     renderServicios();
+    renderSobre();
     renderCollage();
     renderTipos();
     renderAgenda();

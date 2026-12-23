@@ -75,7 +75,7 @@ window.HDZ = window.HDZ || {};
   // Blog, agenda y secciones: públicos para todos los visitantes (tabla «sitio» en Supabase),
   // mientras el portafolio y la galería siguen saliendo de lo publicado en el sitio.
   H.publicoRemoto = hayRemoto && !!CFG.SUPABASE_SOLO_PRIVADO;
-  const CLAVES_PUBLICAS = ["blog", "eventos", "secciones"];
+  const CLAVES_PUBLICAS = ["blog", "eventos", "secciones", "sobre"];
   // Lectura liviana (sin cargar la librería de Supabase) para cualquier visitante
   async function leerPublico() {
     const ctl = new AbortController();
@@ -161,6 +161,11 @@ window.HDZ = window.HDZ || {};
     try { u = await H.auth.usuario(); } catch (e) { u = null; }
     if (!u) return "sinSesion";
     let subidas = 0;
+    // foto de «Sobre mí» guardada solo en este navegador
+    if (data.sobre && data.sobre.foto && !data.sobre.foto.src) {
+      const f = data.sobre.foto, blob = await idb.get("media", f.id);
+      if (blob) { const r = await subirRemoto(blob, f.nombre || `${f.id}.${f.ext || H.extDe(blob)}`, f.tipo, f.id); Object.assign(f, { src: r.src, ruta: r.ruta, ext: r.ext }); subidas++; }
+    }
     for (const b of data.blog || []) {
       for (const ref of [b.portada, ...(b.fotos || [])].filter(Boolean)) {
         if (ref.src) continue;
@@ -208,6 +213,7 @@ window.HDZ = window.HDZ || {};
     add(data.intro);
     (data.intros || []).forEach(add);
     for (const b of data.blog || []) { add(b.portada); (b.fotos || []).forEach(add); }
+    if (data.sobre) add(data.sobre.foto);
     for (const c of data.categorias) {
       add(c.portada);
       (c.fotos || []).forEach(add);

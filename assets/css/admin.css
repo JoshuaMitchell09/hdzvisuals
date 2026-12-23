@@ -419,3 +419,7 @@
 
 .priv--ok { border-color: rgba(10,214,156,.35); background: rgba(10,214,156,.08); }
 .priv--ok b { color: #49e3b3; }
+
+.sobre-foto { display: grid; grid-template-columns: 140px 1fr; gap: 1.2rem; align-items: start; }
+.sobre-foto img { width: 140px; aspect-ratio: 4/5; object-fit: cover; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); }
+@media (max-width: 560px) { .sobre-foto { grid-template-columns: 1fr; } }
