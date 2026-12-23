@@ -106,72 +106,112 @@
   /* ---------- Documento para imprimir / PDF ---------- */
   function htmlDocumento(d) {
     const e = fd.emisor, t = total(d), m = d.moneda || "CRC";
-    const logo = new URL("assets/img/logo-icono.png", location.href).href;
-    const titulo = d.tipo === "factura" ? (e.titulo || "Factura proforma") : "Cotización";
-    const filas = (d.lineas || []).filter((l) => l.desc || +l.precio).map((l) => `
-      <tr><td>${esc(l.desc)}</td><td class="r">${esc(l.cant)}</td><td class="r">${plata(l.precio, m)}</td><td class="r">${plata((+l.cant || 0) * (+l.precio || 0), m)}</td></tr>`).join("");
-    const pago = [e.sinpe && `SINPE Móvil: <b>${esc(e.sinpe)}</b>${e.nombre ? ` (${esc(e.nombre)})` : ""}`, e.iban && `IBAN: <b>${esc(e.iban)}</b>${e.banco ? ` · ${esc(e.banco)}` : ""}`].filter(Boolean);
-    return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)} ${esc(d.numero)} · ${esc(d.cliente?.nombre || "")}</title>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    const url = (f) => new URL(f, location.href).href;
+    const esFactura = d.tipo === "factura";
+    const etiqueta = esFactura ? (e.titulo || "Factura proforma") : "Cotización";
+    const grande = esFactura ? "Factura" : "Cotización";
+    const filas = (d.lineas || []).filter((l) => l.desc || +l.precio).map((l, i) => `
+      <tr><td class="n">${String(i + 1).padStart(2, "0")}</td><td class="d">${esc(l.desc)}${l.detalle ? `<small>${esc(l.detalle)}</small>` : ""}</td><td class="r">${esc(l.cant)}</td><td class="r">${plata(l.precio, m)}</td><td class="r">${plata((+l.cant || 0) * (+l.precio || 0), m)}</td></tr>`).join("");
+    const pago = [e.sinpe && `SINPE Móvil <b>${esc(e.sinpe)}</b>${e.nombre ? ` · ${esc(e.nombre)}` : ""}`, e.iban && `IBAN <b>${esc(e.iban)}</b>${e.banco ? ` · ${esc(e.banco)}` : ""}`].filter(Boolean);
+    const emisor = [e.nombre, e.cedula && `Céd. ${e.cedula}`, e.telefono && `Tel. ${e.telefono}`, e.correo].filter(Boolean).map(esc).join(" · ");
+    const cli = d.cliente || {};
+    return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(etiqueta)} ${esc(d.numero)} · ${esc(cli.nombre || "")}</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
-  @page { size: A4; margin: 14mm; }
+  @page { size: A4; margin: 0; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: Poppins, Arial, sans-serif; color: #15161c; font-size: 12px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .doc { max-width: 780px; margin: 0 auto; padding: 8px; }
-  .top { display: flex; justify-content: space-between; gap: 20px; padding-bottom: 18px; border-bottom: 3px solid #f04a72; }
-  .marca { display: flex; gap: 12px; align-items: center; }
-  .marca img { width: 46px; }
-  .marca b { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
-  .marca b span { font-weight: 500; }
-  .marca small { display: block; font-size: 10px; color: #666; letter-spacing: .08em; }
+  html, body { background: #fff; }
+  body { font-family: Poppins, Arial, sans-serif; color: #15161c; font-size: 11.5px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .mono { font-family: "Space Mono", ui-monospace, monospace; }
+  .hoja { width: 210mm; min-height: 297mm; margin: 0 auto; display: flex; flex-direction: column; position: relative; overflow: hidden; }
+  .grad { height: 4px; background: linear-gradient(100deg, #fdd06a, #f04a72 40%, #128db8 75%, #0ad69c); }
+  /* Encabezado oscuro */
+  .top { background: #07080d; color: #fff; padding: 13mm 14mm 11mm; display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+  .marca { display: flex; align-items: center; gap: 16px; }
+  .marca img { width: 74px; height: auto; }
+  .marca b { display: block; font-size: 25px; font-weight: 800; letter-spacing: -.01em; line-height: 1.05; }
+  .marca b span { font-weight: 400; }
+  .marca small { display: block; margin-top: 5px; font-family: "Space Mono", monospace; font-size: 8px; letter-spacing: .22em; color: #9aa0b4; }
+  .marca .em { display: block; margin-top: 7px; font-size: 9px; color: #c9cddb; }
   .tit { text-align: right; }
-  .tit h1 { font-size: 20px; text-transform: uppercase; letter-spacing: .06em; color: #f04a72; }
-  .tit p { font-size: 13px; font-weight: 600; }
-  .tit .estado { display: inline-block; margin-top: 4px; padding: 2px 10px; border-radius: 99px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; background: #eee; }
-  .tit .estado.pagada { background: #d6f7ea; color: #0a7a55; }
-  .tit .estado.anulada { background: #fde2e2; color: #b42318; }
-  .partes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; margin: 20px 0; }
-  .partes h3 { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #888; margin-bottom: 4px; }
-  .partes p { font-size: 11.5px; }
-  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
-  th { text-align: left; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: #fff; background: #15161c; padding: 8px 10px; }
-  td { padding: 9px 10px; border-bottom: 1px solid #e6e6ea; vertical-align: top; }
+  .tit .lbl { font-family: "Space Mono", monospace; font-size: 8.5px; letter-spacing: .3em; text-transform: uppercase; color: #9aa0b4; }
+  .tit h1 { font-size: 46px; font-weight: 800; text-transform: uppercase; letter-spacing: -.02em; line-height: 1; margin-top: 2px; }
+  .tit .num { font-family: "Space Mono", monospace; font-size: 13px; font-weight: 700; letter-spacing: .12em; color: #f04a72; margin-top: 4px; }
+  .tit .estado { display: inline-block; margin-top: 6px; padding: 2px 10px; border-radius: 99px; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .14em; }
+  .tit .estado.pagada { background: #0ad69c; color: #07080d; }
+  .tit .estado.anulada { background: #f04a72; color: #fff; }
+  /* Cuerpo con marca de agua */
+  .cuerpo { flex: 1; position: relative; padding: 11mm 14mm 10mm; }
+  .agua { position: absolute; left: 50%; top: 52%; width: 118mm; transform: translate(-50%, -50%); opacity: .7; pointer-events: none; z-index: 0; }
+  .cuerpo > *:not(.agua) { position: relative; z-index: 1; }
+  .k { font-family: "Space Mono", monospace; font-size: 8px; letter-spacing: .24em; text-transform: uppercase; color: #8a8fa0; margin-bottom: 4px; }
+  .partes { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 10px 22px; margin-bottom: 9mm; }
+  .partes .cli b { font-size: 13px; font-weight: 700; text-transform: uppercase; display: block; margin-bottom: 1px; }
+  .partes .cli p { color: #444a5a; }
+  .partes .v { font-size: 13px; font-weight: 500; }
+  .partes .v + .k { margin-top: 10px; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; }
+  thead th { background: #07080d; color: #fff; font-family: "Space Mono", monospace; font-size: 8px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; padding: 9px 12px; text-align: left; }
+  thead th:first-child { border-radius: 7px 0 0 7px; width: 48px; }
+  thead th:last-child { border-radius: 0 7px 7px 0; }
+  td { padding: 12px 12px; border-bottom: 1px solid #e3e4ea; vertical-align: top; background: rgba(255,255,255,.55); }
+  td.n { font-family: "Space Mono", monospace; font-weight: 700; color: #f04a72; font-size: 12px; }
+  td.d { font-weight: 500; font-size: 12px; }
+  td.d small { display: block; margin-top: 2px; font-family: "Space Mono", monospace; font-size: 8px; letter-spacing: .16em; text-transform: uppercase; color: #8a8fa0; font-weight: 400; }
   .r { text-align: right; white-space: nowrap; }
-  .tot { margin-left: auto; width: 290px; margin-top: 14px; }
-  .tot div { display: flex; justify-content: space-between; padding: 4px 10px; }
-  .tot .g { background: #15161c; color: #fff; font-size: 15px; font-weight: 700; border-radius: 8px; padding: 10px; margin-top: 6px; }
-  .info { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 24px; }
-  .caja { border: 1px solid #e6e6ea; border-radius: 10px; padding: 12px 14px; }
-  .caja h3 { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #888; margin-bottom: 4px; }
-  .pie { margin-top: 28px; text-align: center; font-size: 12px; font-weight: 600; color: #f04a72; }
-  .legal { margin-top: 6px; text-align: center; font-size: 9px; color: #999; }
-  .anulada-sello { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 90px; font-weight: 800; color: rgba(180,35,24,.12); transform: rotate(-18deg); pointer-events: none; }
+  .bajo { display: grid; grid-template-columns: 1fr 78mm; gap: 12mm; margin-top: 8mm; align-items: start; }
+  .nota { border-left: 3px solid #f04a72; padding: 2px 0 2px 12px; margin-bottom: 14px; }
+  .nota p { color: #444a5a; }
+  .tot div { display: flex; justify-content: space-between; padding: 8px 2px; border-bottom: 1px solid #e3e4ea; font-size: 12px; }
+  .tot .g { margin-top: 10px; border: 0; background: #07080d; color: #fff; border-radius: 9px; padding: 14px 16px; align-items: baseline; }
+  .tot .g span:first-child { font-size: 17px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+  .tot .g span:last-child { font-size: 22px; font-weight: 800; background: linear-gradient(100deg, #fdd06a, #f04a72 55%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .gracias { margin-top: 12mm; font-size: 22px; font-weight: 800; text-transform: uppercase; letter-spacing: -.01em; }
+  .gracias span { color: #f04a72; }
+  /* Pie oscuro */
+  .pie { background: #07080d; color: #fff; padding: 8mm 14mm 7mm; }
+  .pie .fila { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .pie b { font-size: 14px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+  .pie .c { font-family: "Space Mono", monospace; font-size: 9.5px; color: #c9cddb; }
+  .pie .legal { margin-top: 5mm; font-size: 7.5px; color: #6f7487; }
+  .anulada-sello { position: absolute; top: 45%; left: 0; right: 0; text-align: center; font-size: 96px; font-weight: 900; color: rgba(240,74,114,.16); transform: rotate(-18deg); pointer-events: none; z-index: 2; }
+  @media screen { body { background: #e9eaef; padding: 20px 0; } .hoja { box-shadow: 0 10px 40px rgba(0,0,0,.15); } }
 </style></head><body>
-${d.estado === "anulada" ? '<div class="anulada-sello">ANULADA</div>' : ""}
-<div class="doc">
-  <div class="top">
-    <div class="marca"><img src="${logo}" alt=""><div><b>HDZ<span>Visuals</span></b><small>NARRANDO HISTORIAS A TRAVÉS DEL LENTE</small></div></div>
-    <div class="tit"><h1>${esc(titulo)}</h1><p>N.º ${esc(d.numero)}</p>
-      ${d.tipo === "factura" && d.estado === "pagada" ? '<span class="estado pagada">Pagada</span>' : d.estado === "anulada" ? '<span class="estado anulada">Anulada</span>' : ""}</div>
-  </div>
-  <div class="partes">
-    <div><h3>De</h3><p><b>${esc(e.nombreComercial)}</b>${e.nombre ? `<br>${esc(e.nombre)}` : ""}${e.cedula ? `<br>Céd. ${esc(e.cedula)}` : ""}${e.telefono ? `<br>Tel. ${esc(e.telefono)}` : ""}${e.correo ? `<br>${esc(e.correo)}` : ""}${e.direccion ? `<br>${esc(e.direccion)}` : ""}</p></div>
-    <div><h3>Para</h3><p><b>${esc(d.cliente?.nombre || "—")}</b>${d.cliente?.cedula ? `<br>Céd. ${esc(d.cliente.cedula)}` : ""}${d.cliente?.telefono ? `<br>Tel. ${esc(d.cliente.telefono)}` : ""}${d.cliente?.correo ? `<br>${esc(d.cliente.correo)}` : ""}${d.cliente?.direccion ? `<br>${esc(d.cliente.direccion)}` : ""}</p></div>
-    <div><h3>Detalles</h3><p>Emitida: <b>${G().fechaCorta(d.fechaEmision)}</b><br>${d.tipo === "factura" ? "Vence" : "Válida hasta"}: <b>${G().fechaCorta(d.fechaVence)}</b>${d.eventoNombre ? `<br>Evento: ${esc(d.eventoNombre)}` : ""}${d.haciendaClave ? `<br>Comprobante Hacienda: ${esc(d.haciendaClave)}` : ""}</p></div>
-  </div>
-  <table><thead><tr><th>Descripción</th><th class="r">Cant.</th><th class="r">Precio unit.</th><th class="r">Importe</th></tr></thead><tbody>${filas || '<tr><td colspan="4">—</td></tr>'}</tbody></table>
-  <div class="tot">
-    <div><span>Subtotal</span><span>${plata(t.sub, m)}</span></div>
-    ${+d.descuento ? `<div><span>Descuento (${esc(d.descuento)}%)</span><span>− ${plata(t.desc, m)}</span></div>` : ""}
-    ${+d.iva ? `<div><span>IVA (${esc(d.iva)}%)</span><span>${plata(t.iva, m)}</span></div>` : ""}
-    <div class="g"><span>Total</span><span>${plata(t.total, m)}</span></div>
-  </div>
-  <div class="info">
-    ${pago.length && d.tipo === "factura" ? `<div class="caja"><h3>Cómo pagar</h3><p>${pago.join("<br>")}</p></div>` : ""}
-    ${d.notas ? `<div class="caja"><h3>Notas</h3><p>${esc(d.notas).replace(/\n/g, "<br>")}</p></div>` : ""}
-  </div>
-  ${e.notaPie ? `<p class="pie">${esc(e.notaPie)}</p>` : ""}
-  ${e.notaLegal && d.tipo === "factura" && !d.haciendaClave ? `<p class="legal">${esc(e.notaLegal)}</p>` : ""}
+<div class="hoja">
+  ${d.estado === "anulada" ? '<div class="anulada-sello">ANULADA</div>' : ""}
+  <header class="top">
+    <div class="marca"><img src="${url("assets/img/logo-icono.png")}" alt=""><div><b>HDZ<span>Visuals</span></b><small>NARRANDO HISTORIAS A TRAVÉS DEL LENTE</small>${emisor ? `<span class="em">${emisor}</span>` : ""}</div></div>
+    <div class="tit"><p class="lbl">${esc(etiqueta)}</p><h1>${esc(grande)}</h1><p class="num">${esc(d.numero)}</p>
+      ${esFactura && d.estado === "pagada" ? '<span class="estado pagada">Pagada</span>' : d.estado === "anulada" ? '<span class="estado anulada">Anulada</span>' : ""}</div>
+  </header>
+  <div class="grad"></div>
+  <main class="cuerpo">
+    <img class="agua" src="${url("assets/img/marca-agua.png")}" alt="">
+    <section class="partes">
+      <div class="cli"><p class="k">${esFactura ? "Facturar a" : "Cotización para"}</p><b>${esc(cli.nombre || "—")}</b><p>${[cli.cedula && `Céd. ${esc(cli.cedula)}`, cli.telefono && esc(cli.telefono), cli.correo && esc(cli.correo), cli.direccion && esc(cli.direccion)].filter(Boolean).join("<br>")}</p></div>
+      <div><p class="k">Emitida</p><p class="v">${G().fechaCorta(d.fechaEmision)}</p><p class="k">Moneda</p><p class="v">${m === "USD" ? "Dólares ($)" : "Colones (₡)"}</p></div>
+      <div><p class="k">${esFactura ? "Vence" : "Válida hasta"}</p><p class="v">${G().fechaCorta(d.fechaVence)}</p>${d.eventoNombre ? `<p class="k">Evento</p><p class="v">${esc(d.eventoNombre)}</p>` : ""}${d.haciendaClave ? `<p class="k">Comprobante Hacienda</p><p class="v" style="font-size:10px;word-break:break-all">${esc(d.haciendaClave)}</p>` : ""}</div>
+    </section>
+    <table><thead><tr><th>#</th><th>Descripción</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">Total</th></tr></thead><tbody>${filas || '<tr><td></td><td colspan="4">—</td></tr>'}</tbody></table>
+    <section class="bajo">
+      <div>
+        ${d.notas ? `<div class="nota"><p class="k">Notas</p><p>${esc(d.notas).replace(/\n/g, "<br>")}</p></div>` : ""}
+        ${pago.length && esFactura ? `<div class="nota"><p class="k">Cómo pagar</p><p>${pago.join("<br>")}</p></div>` : ""}
+      </div>
+      <div class="tot">
+        <div><span>Subtotal</span><span>${plata(t.sub, m)}</span></div>
+        ${+d.descuento ? `<div><span>Descuento ${esc(d.descuento)}%</span><span>− ${plata(t.desc, m)}</span></div>` : ""}
+        <div><span>IVA ${esc(+d.iva || 0)}%</span><span>${plata(t.iva, m)}</span></div>
+        <div class="g"><span>Total</span><span>${plata(t.total, m)}</span></div>
+      </div>
+    </section>
+    ${e.notaPie ? `<p class="gracias">${esc(e.notaPie).replace(/HDZVisuals/, "<span>HDZVisuals</span>")}</p>` : ""}
+  </main>
+  <div class="grad"></div>
+  <footer class="pie">
+    <div class="fila"><b>Narrando historias a través del lente</b><span class="c">${[e.telefono && `WhatsApp ${esc(e.telefono)}`, e.correo && esc(e.correo)].filter(Boolean).join(" · ")}</span></div>
+    ${e.notaLegal && esFactura && !d.haciendaClave ? `<p class="legal">${esc(e.notaLegal)}</p>` : ""}
+  </footer>
 </div></body></html>`;
   }
   // Imprime / guarda como PDF usando un iframe oculto (sin ventanas emergentes)
