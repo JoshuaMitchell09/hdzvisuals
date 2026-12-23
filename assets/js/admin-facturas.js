@@ -305,6 +305,22 @@
   const descargarBlob = (blob, nombre) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000); };
   const copiar = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } };
 
+  const aBase64 = (blob) => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = () => mal(r.error); r.readAsDataURL(blob); });
+  // Envío automático por la función «enviar-factura» de Supabase (Gmail del negocio)
+  async function enviarAuto({ para, asunto, texto, blob, nombre }) {
+    const sb = await H.sb();
+    const { data, error } = await sb.functions.invoke("enviar-factura", { body: { para, asunto, texto, nombre, pdf: await aBase64(blob), responderA: fd.emisor.correo || "" } });
+    if (error) {
+      let det = null;
+      try { det = await error.context.json(); } catch (e) { /* sin detalle */ }
+      const st = error.context && error.context.status;
+      const sinFuncion = st === 404 || /Failed to send a request|not found/i.test(error.message || "") && !det;
+      throw Object.assign(new Error(det?.error || (sinFuncion ? "El envío automático todavía no está configurado en Supabase." : error.message)), { sinConfigurar: sinFuncion || !!det?.sinConfigurar });
+    }
+    if (!data || !data.ok) throw new Error((data && data.error) || "No se pudo enviar");
+    return data;
+  }
+
   // Ventana de envío: primero se arma el PDF, luego un toque comparte (el navegador lo exige)
   async function enviar(ctx, d, canal) {
     const correo = (d.cliente?.correo || "").trim();
@@ -340,6 +356,35 @@
         <button class="abtn abtn--pink" id="fAbrir">${canal === "wa" ? "Descargar PDF y abrir WhatsApp" : "Descargar PDF y abrir el correo"}</button>
         <p class="help">Se descarga el PDF y se abre ${canal === "wa" ? "WhatsApp con el mensaje listo" : "tu correo con el destinatario, el asunto y el mensaje listos"}. <b>Arrastrá el PDF descargado</b> ${canal === "wa" ? "al chat" : "al correo"} (o usá el clip 📎) y enviá.</p>
         <div class="adm__row"><button class="abtn abtn--sm" id="fBajar">⬇ Solo descargar PDF</button></div>`}`;
+    if (canal === "correo" && H.remotoPrivado) {
+      const manual = body.innerHTML;
+      body.innerHTML = `
+        <div class="fenv__pdf"><span>PDF</span><div><b>${esc(file.name)}</b><small>${kb} KB · se adjunta solo</small></div></div>
+        <p class="help">Para: <b>${esc(correo)}</b><br>Asunto: ${esc(asunto)}</p>
+        <label class="fenv__msg">Mensaje<textarea id="fTexto" rows="8">${esc(texto)}</textarea></label>
+        <button class="abtn abtn--pink" id="fAuto">✉ Enviar ahora</button>
+        <p class="help" id="fEstado">Se envía desde el Gmail del negocio con el PDF adjunto.</p>
+        <button class="abtn abtn--sm" id="fManual" style="justify-self:start">Prefiero enviarlo yo desde mi correo</button>`;
+      body.querySelector("#fManual").addEventListener("click", () => { body.innerHTML = manual; conectarManual(); });
+      body.querySelector("#fAuto").addEventListener("click", async (ev) => {
+        const btn = ev.currentTarget, est = body.querySelector("#fEstado");
+        btn.disabled = true; btn.textContent = "Enviando…"; est.textContent = "Enviando el correo con el PDF…";
+        try {
+          await enviarAuto({ para: correo, asunto, texto: body.querySelector("#fTexto").value, blob, nombre: file.name });
+          (d.envios = d.envios || []).push({ fecha: new Date().toISOString(), canal: "correo", para: correo });
+          await guardar(ctx);
+          ctx.avisar(`Enviado a ${correo} ✓`);
+          cerrarOv();
+        } catch (e) {
+          console.error(e);
+          btn.disabled = false; btn.textContent = "✉ Reintentar";
+          est.innerHTML = `<b style="color:#ff7b93">No se envió:</b> ${esc(e.message)}${e.sinConfigurar ? "<br>Mientras tanto, usá «Prefiero enviarlo yo desde mi correo»." : ""}`;
+        }
+      });
+      return;
+    }
+    conectarManual();
+    function conectarManual() {
     body.querySelector("#fBajar")?.addEventListener("click", () => descargarBlob(blob, file.name));
     body.querySelector("#fCompartir")?.addEventListener("click", async () => {
       await copiar(canal === "correo" ? correo : texto);
@@ -353,6 +398,7 @@
       if (canal === "wa") abrirWa(); else location.href = mailto;
       if (!puedeCompartir) ctx.avisar("PDF descargado: adjuntalo y enviá");
     });
+    }
   }
 
   /* =========================================================

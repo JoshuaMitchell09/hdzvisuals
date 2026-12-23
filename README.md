@@ -109,3 +109,16 @@ se publica al instante en Supabase (tabla `sitio`, fotos en el bucket `portafoli
 visitante. Para editarlo hay que iniciar sesión con la cuenta de administrador. Si quedó algo guardado
 solo en un navegador, el Blog muestra el botón «Publicar para todos». El portafolio y la galería siguen
 saliendo de `assets/portafolio.js`.
+
+## Envío automático de facturas por correo
+
+El botón «✉ Enviar por correo» → «Enviar ahora» usa la Edge Function `supabase/functions/enviar-factura`,
+que envía el correo con el PDF adjunto desde el Gmail del negocio (solo para cuentas de administrador).
+
+1. En la cuenta de Google que va a enviar: activar la verificación en 2 pasos y crear una
+   **contraseña de aplicación** en https://myaccount.google.com/apppasswords
+2. Supabase → Edge Functions → **Secrets**: agregar `GMAIL_USER` (el correo) y `GMAIL_APP_PASSWORD` (las 16 letras).
+3. Supabase → Edge Functions → **Deploy a new function → Via Editor**, nombre `enviar-factura`,
+   pegar el contenido de `supabase/functions/enviar-factura/index.ts` y desplegar.
+
+Si no está configurada, la ventana ofrece enviarlo a mano (descargar el PDF y abrir el correo).
