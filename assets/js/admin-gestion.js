@@ -233,7 +233,6 @@
     const pend = c.movimientos.filter((m) => m.estado === "pendiente");
     const porCobrar = pend.reduce((s, m) => s + num(m.ingreso), 0);
     const factSinPagar = fdocs.filter((d) => d.tipo === "factura" && d.estado === "enviada");
-    const factVencidas = factSinPagar.filter((d) => d.fechaVence && d.fechaVence < hoy);
     const prox = (data.eventos || []).filter((e) => e.fecha >= hoy).sort((a, b) => (a.fecha + (a.hora || "")).localeCompare(b.fecha + (b.hora || "")));
     const e0 = prox[0];
     const diasA = (iso) => Math.round((new Date(iso + "T12:00:00") - new Date(hoy + "T12:00:00")) / 864e5);
@@ -252,7 +251,7 @@
       if (d.estado === "pagada") return ["Pagada", "chip--ok"];
       if (d.estado === "anulada") return ["Anulada", ""];
       if (d.estado === "borrador") return ["Borrador", ""];
-      return d.fechaVence && d.fechaVence < hoy ? ["Vencida", "chip--warn"] : ["Sin pagar", "chip--warn"];
+      return ["Sin pagar", "chip--warn"];
     };
     const totalDoc = (d) => (H.totalFactura ? H.totalFactura(d).total : 0);
     const fmtDoc = (d) => (d.moneda === "USD" ? new Intl.NumberFormat("es-CR", { style: "currency", currency: "USD" }).format(totalDoc(d)) : dinero(totalDoc(d)));
@@ -293,7 +292,7 @@
             <span class="kp__ico">${ico("clock")}</span>
             <p class="kp__lbl">Por cobrar</p>
             <p class="kp__val">${din(porCobrar)}</p>
-            <p class="kp__sub">${pend.length ? `${pend.length} ${pend.length === 1 ? "pago pendiente" : "pagos pendientes"}` : "Todo al día"}${factVencidas.length ? ` · <b class="txt-warn">${factVencidas.length} ${factVencidas.length === 1 ? "vencida" : "vencidas"}</b>` : ""}</p>
+            <p class="kp__sub">${pend.length ? `${pend.length} ${pend.length === 1 ? "pago pendiente" : "pagos pendientes"}` : "Todo al día"}</p>
           </article>
           ${rv ? `<article class="kp kp--link" data-ir="stats">
             <span class="kp__ico">${ico("eye")}</span>

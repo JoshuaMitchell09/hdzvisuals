@@ -503,3 +503,5 @@
 .fenv__box--mail { display: flex; flex-direction: column; }
 .fenv__box--mail .fenv__body.fm { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
 @media (max-width: 560px) { .fm__msg { min-height: 200px; } .fm__adj { max-width: none; } }
+.fm__chip.is-mal { background: rgba(240,74,114,.14); color: #ff7b93; }
+.fm__chip.is-gris { background: rgba(255,255,255,.08); color: #9aa0b4; }

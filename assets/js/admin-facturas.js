@@ -174,11 +174,14 @@
   .pie b { font-size: 14px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
   .pie .c { font-family: "Space Mono", monospace; font-size: 9.5px; color: #c9cddb; }
   .pie .legal { margin-top: 5mm; font-size: 7.5px; color: #6f7487; }
+  .pagada-sello { position: absolute; top: 74%; left: 50%; transform: translate(-50%, -50%) rotate(-10deg); border: 6px solid rgba(10,170,120,.55); color: rgba(10,170,120,.6); border-radius: 16px; padding: 6px 30px 2px; font-size: 78px; font-weight: 900; letter-spacing: .08em; line-height: 1.1; text-align: center; pointer-events: none; z-index: 2; }
+  .pagada-sello small { font-size: 15px; letter-spacing: .3em; font-weight: 700; line-height: 2.2; }
   .anulada-sello { position: absolute; top: 45%; left: 0; right: 0; text-align: center; font-size: 96px; font-weight: 900; color: rgba(240,74,114,.16); transform: rotate(-18deg); pointer-events: none; z-index: 2; }
   @media screen { body { background: #e9eaef; padding: 20px 0; } .hoja { box-shadow: 0 10px 40px rgba(0,0,0,.15); } }
 </style></head><body>
 <div class="hoja">
   ${d.estado === "anulada" ? '<div class="anulada-sello">ANULADA</div>' : ""}
+  ${d.tipo === "factura" && d.estado === "pagada" ? `<div class="pagada-sello">PAGADA<br><small>${esc(G().fechaCorta(d.pagadaEl || G().hoyISO()).toUpperCase())}</small></div>` : ""}
   <header class="top">
     <div class="marca"><img src="${url("assets/img/logo-icono.png")}" alt=""><div><b>HDZ<span>Visuals</span></b><small>NARRANDO HISTORIAS A TRAVÉS DEL LENTE</small>${emisor ? `<span class="em">${emisor}</span>` : ""}</div></div>
     <div class="tit"><p class="lbl">${esc(etiqueta)}</p><h1>${esc(grande)}</h1><p class="num">${esc(d.numero)}</p>
@@ -190,13 +193,13 @@
     <section class="partes">
       <div class="cli"><p class="k">${esFactura ? "Facturar a" : "Cotización para"}</p><b>${esc(cli.nombre || "—")}</b><p>${[cli.cedula && `Céd. ${esc(cli.cedula)}`, cli.telefono && esc(cli.telefono), cli.correo && esc(cli.correo), cli.direccion && esc(cli.direccion)].filter(Boolean).join("<br>")}</p></div>
       <div><p class="k">Emitida</p><p class="v">${G().fechaCorta(d.fechaEmision)}</p><p class="k">Moneda</p><p class="v">${m === "USD" ? "Dólares ($)" : "Colones (₡)"}</p></div>
-      <div><p class="k">${esFactura ? "Vence" : "Válida hasta"}</p><p class="v">${G().fechaCorta(d.fechaVence)}</p>${d.eventoNombre ? `<p class="k">Evento</p><p class="v">${esc(d.eventoNombre)}</p>` : ""}${d.haciendaClave ? `<p class="k">Comprobante Hacienda</p><p class="v" style="font-size:10px;word-break:break-all">${esc(d.haciendaClave)}</p>` : ""}</div>
+      <div>${esFactura ? "" : `<p class="k">Válida hasta</p><p class="v">${G().fechaCorta(d.fechaVence)}</p>`}${d.eventoNombre ? `<p class="k">Evento</p><p class="v">${esc(d.eventoNombre)}</p>` : ""}${d.haciendaClave ? `<p class="k">Comprobante Hacienda</p><p class="v" style="font-size:10px;word-break:break-all">${esc(d.haciendaClave)}</p>` : ""}</div>
     </section>
     <table><thead><tr><th>#</th><th>Descripción</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">Total</th></tr></thead><tbody>${filas || '<tr><td></td><td colspan="4">—</td></tr>'}</tbody></table>
     <section class="bajo">
       <div>
         ${d.notas ? `<div class="nota"><p class="k">Notas</p><p>${esc(d.notas).replace(/\n/g, "<br>")}</p></div>` : ""}
-        ${pago.length && esFactura ? `<div class="nota"><p class="k">Cómo pagar</p><p>${pago.join("<br>")}</p></div>` : ""}
+        ${pago.length && esFactura && d.estado !== "pagada" && d.estado !== "anulada" ? `<div class="nota"><p class="k">Cómo pagar</p><p>${pago.join("<br>")}</p></div>` : ""}
       </div>
       <div class="tot">
         <div><span>Subtotal</span><span>${plata(t.sub, m)}</span></div>
@@ -226,98 +229,113 @@
   }
   // «La Adelita» → completo; «Juan Pérez Mora» → «Juan»
   const saludo = (n) => { const p = String(n).trim().split(/\s+/); return p[0].length <= 3 || p.length <= 2 && /^[A-ZÁÉÍÓÚÑ]{2,}$/.test(p[0]) ? p.slice(0, 3).join(" ") : p[0]; };
-  // Mensajes al cliente: distintos si la factura está pendiente de pago o ya fue cancelada (pagada)
+  // Mensajes al cliente según el estado: pendiente, pagada (cancelada) o anulada
   const limpiar = (l) => l.filter((x, i, a) => x !== null && !(x === "" && a[i - 1] === "")).join("\n").trim();
+  // Estado para el mensaje: "cotizacion" | "pendiente" | "pagada" | "anulada"
+  function situacion(d) {
+    if (d.tipo !== "factura") return "cotizacion";
+    if (d.estado === "pagada" || d.estado === "anulada") return d.estado;
+    return "pendiente";
+  }
+  H.situacionFactura = situacion;
   function partes(d) {
     const e = fd.emisor, t = total(d), m = d.moneda || "CRC";
-    const pagada = d.tipo === "factura" && d.estado === "pagada";
-    const doc = d.tipo === "factura" ? "factura" : "cotización";
     const detalle = (vineta) => (d.lineas || []).filter((l) => l.desc).map((l) => `${vineta} ${l.desc}${+l.cant > 1 ? ` x${l.cant}` : ""}: ${plata((+l.cant || 0) * (+l.precio || 0), m)}`);
-    const hola = d.cliente?.nombre ? " " + saludo(d.cliente.nombre) : "";
-    const evento = d.eventoNombre ? ` por ${d.eventoNombre}` : "";
-    const pagadaEl = d.pagadaEl ? G().fechaCorta(d.pagadaEl) : "";
-    return { e, t, m, pagada, doc, detalle, hola, evento, pagadaEl, total: plata(t.total, m) };
+    const pago = (titulo) => (e.sinpe || e.iban ? [titulo, e.sinpe ? `SINPE Móvil: ${e.sinpe}${e.nombre ? " (" + e.nombre + ")" : ""}` : null, e.iban ? `IBAN: ${e.iban}${e.banco ? " · " + e.banco : ""}` : null] : []);
+    return {
+      e, sit: situacion(d), detalle, pago,
+      hola: d.cliente?.nombre ? " " + saludo(d.cliente.nombre) : "",
+      evento: d.eventoNombre ? ` por ${d.eventoNombre}` : "",
+      vence: G().fechaCorta(d.fechaVence),
+      pagadaEl: G().fechaCorta(d.pagadaEl || G().hoyISO()),
+      total: plata(t.total, m),
+      titulo: d.tipo === "factura" ? (e.titulo || "Factura") : "Cotización",
+    };
   }
   function mensajeWa(d, enlace) {
-    const { e, pagada, doc, detalle, hola, evento, pagadaEl, total: tot } = partes(d);
-    const pdf = enlace
-      ? [`📄 ${pagada ? "Tu factura cancelada" : `Ver y descargar la ${doc}`} en PDF:`, enlace]
-      : [pagada ? "Te adjunto la factura cancelada en PDF." : `Te adjunto el PDF de la ${doc}.`];
-    if (pagada) return limpiar([
-      `¡Hola${hola}! ✅ Recibimos tu pago de la factura ${d.numero}${evento}. ¡Muchas gracias!`,
+    const { e, sit, detalle, pago, hola, evento, vence, pagadaEl, total: tot, titulo } = partes(d);
+    const pdf = (txt) => (enlace ? ["", `📄 ${txt}:`, enlace] : ["", "Te adjunto el PDF."]);
+    if (sit === "pagada") return limpiar([
+      `¡Hola${hola}! ✅ Confirmamos que recibimos tu pago de la factura ${d.numero}${evento}. ¡Muchas gracias!`,
       "",
-      ...detalle("•"),
+      `*Monto pagado: ${tot}*`,
+      `Fecha de pago: ${pagadaEl}${d.metodoPago ? ` · ${d.metodoPago}` : ""}`,
       "",
-      `*Total cancelado: ${tot}*`,
-      `Pagada${pagadaEl ? ` el ${pagadaEl}` : ""}${d.metodoPago ? ` por ${d.metodoPago}` : ""}.`,
+      "Te comparto la factura cancelada como comprobante.",
+      ...pdf("Tu factura cancelada (PDF)"),
       "",
-      ...pdf,
-      "",
-      "Fue un gusto trabajar con vos. ¡Cuando quieras, aquí estamos! 📸",
+      "Fue un gusto trabajar con vos. ¡Aquí estoy para el próximo proyecto! 📸",
     ]);
-    return limpiar([
-      `¡Hola${hola}! Te comparto la ${d.tipo === "factura" ? (e.titulo || "factura").toLowerCase() : "cotización"} ${d.numero} de HDZVisuals${evento}:`,
+    if (sit === "anulada") return limpiar([
+      `¡Hola${hola}! Te informo que la factura ${d.numero}${evento} quedó *anulada* y no tenés que pagarla.`,
+      "",
+      "Si tenés alguna duda, escribime por aquí. ¡Gracias! 📸",
+    ]);
+    if (sit === "cotizacion") return limpiar([
+      `¡Hola${hola}! Te comparto la cotización ${d.numero} de HDZVisuals${evento}:`,
       "",
       ...detalle("•"),
       "",
       `*Total: ${tot}*`,
-      d.tipo === "factura" ? `Vence: ${G().fechaCorta(d.fechaVence)}` : `Válida hasta: ${G().fechaCorta(d.fechaVence)}`,
-      ...(d.tipo === "factura" ? [
-        "",
-        e.sinpe || e.iban ? "*Para pagar:*" : null,
-        e.sinpe ? `SINPE Móvil: ${e.sinpe}${e.nombre ? " (" + e.nombre + ")" : ""}` : null,
-        e.iban ? `IBAN: ${e.iban}${e.banco ? " · " + e.banco : ""}` : null,
-        e.sinpe || e.iban ? "Cuando pagues, enviame el comprobante por aquí. 🙌" : null,
-      ] : ["", "Si te parece bien, confirmame y reservamos la fecha. 🙌"]),
+      `Válida hasta: ${vence}`,
       "",
-      ...pdf,
+      "Si te parece bien, confirmame y reservamos la fecha. 🙌",
+      ...pdf("Ver y descargar la cotización en PDF"),
       "",
       "¡Gracias! 📸",
+    ]);
+    return limpiar([
+      `¡Hola${hola}! Te comparto la ${titulo.toLowerCase()} ${d.numero} de HDZVisuals${evento}.`,
+      "",
+      ...detalle("•"),
+      "",
+      `*Total a pagar: ${tot}*`,
+      "",
+      ...pago("*Datos de pago:*"),
+      "",
+      "Cuando realices el pago, por favor enviame el comprobante. ¡Gracias por tu confianza! 📸",
+      ...pdf("Tu factura en PDF"),
     ]);
   }
 
   // Correo: asunto y texto (sin el formato de WhatsApp)
   function mensajeCorreo(d) {
-    const { e, pagada, doc, detalle, hola, evento, pagadaEl, total: tot } = partes(d);
-    const nombreDoc = d.tipo === "factura" ? (e.titulo || "Factura") : "Cotización";
+    const { e, sit, detalle, pago, hola, evento, vence, pagadaEl, total: tot, titulo } = partes(d);
     const firma = ["", "¡Gracias por confiar en HDZVisuals!", e.nombre || "HDZVisuals", e.telefono ? `WhatsApp ${e.telefono}` : null];
-    if (pagada) return {
-      asunto: `Pago recibido · Factura ${d.numero} · HDZVisuals`,
-      cuerpo: limpiar([
-        `Hola${hola},`,
-        "",
-        `Confirmamos que recibimos el pago de la factura ${d.numero}${evento}. ¡Muchas gracias!`,
-        "",
-        ...detalle("-"),
-        "",
-        `Total cancelado: ${tot}`,
-        `Fecha de pago: ${pagadaEl || G().fechaCorta(G().hoyISO())}${d.metodoPago ? ` · ${d.metodoPago}` : ""}`,
-        "",
-        "Te adjunto la factura cancelada en PDF para tus registros.",
-        ...firma,
-      ]),
-    };
-    return {
-      asunto: `${nombreDoc} ${d.numero} · HDZVisuals`,
-      cuerpo: limpiar([
-        `Hola${hola},`,
-        "",
-        `Te adjunto la ${nombreDoc.toLowerCase()} ${d.numero} de HDZVisuals${evento}.`,
-        "",
-        ...detalle("-"),
-        "",
-        `Total: ${tot}`,
-        d.tipo === "factura" ? `Vence: ${G().fechaCorta(d.fechaVence)}` : `Válida hasta: ${G().fechaCorta(d.fechaVence)}`,
-        ...(d.tipo === "factura" ? [
-          "",
-          e.sinpe || e.iban ? "Formas de pago:" : null,
-          e.sinpe ? `SINPE Móvil: ${e.sinpe}${e.nombre ? " (" + e.nombre + ")" : ""}` : null,
-          e.iban ? `IBAN: ${e.iban}${e.banco ? " · " + e.banco : ""}` : null,
-          e.sinpe || e.iban ? "Cuando realices el pago, por favor respondé este correo con el comprobante." : null,
-        ] : ["", `Esta cotización es válida hasta el ${G().fechaCorta(d.fechaVence)}. Si estás de acuerdo, respondé este correo y reservamos la fecha.`]),
-        ...firma,
-      ]),
-    };
+    const r = (asunto, cuerpo) => ({ asunto, cuerpo: limpiar(cuerpo) });
+    if (sit === "pagada") return r(`Comprobante de pago — Factura ${d.numero} · HDZVisuals`, [
+      `Hola${hola},`, "",
+      `Confirmamos que recibimos tu pago de la factura ${d.numero}${evento}. ¡Muchas gracias!`, "",
+      `Monto pagado: ${tot}`,
+      `Fecha de pago: ${pagadaEl}${d.metodoPago ? ` · ${d.metodoPago}` : ""}`, "",
+      "Te adjunto la factura cancelada como comprobante para tus registros.", "",
+      "Fue un gusto trabajar con vos. ¡Aquí estoy para el próximo proyecto!",
+      ...firma,
+    ]);
+    if (sit === "anulada") return r(`Factura anulada — ${d.numero} · HDZVisuals`, [
+      `Hola${hola},`, "",
+      `Te informo que la factura ${d.numero}${evento} quedó anulada y no tenés que pagarla.`, "",
+      "Si tenés alguna duda, respondé este correo.",
+      ...firma,
+    ]);
+    if (sit === "cotizacion") return r(`Cotización ${d.numero} · HDZVisuals`, [
+      `Hola${hola},`, "",
+      `Te adjunto la cotización ${d.numero} de HDZVisuals${evento}.`, "",
+      ...detalle("-"), "",
+      `Total: ${tot}`,
+      `Válida hasta: ${vence}`, "",
+      "Si estás de acuerdo, respondé este correo y reservamos la fecha.",
+      ...firma,
+    ]);
+    return r(`${titulo} ${d.numero} · HDZVisuals`, [
+      `Hola${hola},`, "",
+      `Te adjunto la ${titulo.toLowerCase()} ${d.numero} de HDZVisuals${evento}.`, "",
+      ...detalle("-"), "",
+      `Total a pagar: ${tot}`, "",
+      ...pago("Datos de pago:"), "",
+      "Cuando realices el pago, por favor respondé este correo con el comprobante.",
+      ...firma,
+    ]);
   }
 
   /* ---------- PDF como archivo (para adjuntarlo) ---------- */
@@ -455,7 +473,8 @@
       const manual = body.innerHTML;
       const box = ov.querySelector(".fenv__box");
       const pagada = d.tipo === "factura" && d.estado === "pagada";
-      const estadoTxt = d.tipo === "factura" ? ESTADOS[d.estado] : ESTADOS_COT[d.estado];
+      const sit = situacion(d);
+      const estadoTxt = { pendiente: "Pendiente de pago", pagada: "Pagada", anulada: "Anulada", cotizacion: ESTADOS_COT[d.estado] || "Cotización" }[sit];
       const remitente = fd.emisor.correo || "Gmail del negocio";
       const verUrl = URL.createObjectURL(blob);
       box.classList.add("fenv__box--mail");
@@ -463,7 +482,7 @@
         <header class="fm__head">
           <span class="fm__ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6 8.5-6"/></svg></span>
           <div><h3>Enviar por correo</h3><p>${esc(d.tipo === "factura" ? "Factura" : "Cotización")} ${esc(d.numero)} · ${esc(d.cliente?.nombre || "")}</p></div>
-          <span class="fm__chip ${pagada ? "is-ok" : ""}">${esc(estadoTxt || "")}</span>
+          <span class="fm__chip ${pagada ? "is-ok" : sit === "anulada" ? "is-gris" : ""}">${esc(estadoTxt || "")}</span>
         </header>`;
       body.innerHTML = `
         <div class="fm__campos">
@@ -590,17 +609,16 @@
             .map(([k, v]) => `<button class="filter ${filtro === k ? "is-active" : ""}" data-fil="${k}">${v}</button>`).join("")}
         </div>
         ${ver.length ? `<div class="tabla"><table>
-          <thead><tr><th>N.º</th><th>Cliente</th><th>Emitida</th><th>Vence</th><th class="r">Total</th><th>Estado</th></tr></thead>
+          <thead><tr><th>N.º</th><th>Cliente</th><th>Emitida</th><th>Válida hasta</th><th class="r">Total</th><th>Estado</th></tr></thead>
           <tbody>${ver.map((d) => {
-            const vencida = d.tipo === "factura" && d.estado === "enviada" && d.fechaVence && d.fechaVence < G().hoyISO();
             const est = d.tipo === "factura" ? ESTADOS[d.estado] : ESTADOS_COT[d.estado];
-            const cls = d.estado === "pagada" || d.estado === "aceptada" ? "chip--ok" : vencida ? "chip--warn" : "";
+            const cls = d.estado === "pagada" || d.estado === "aceptada" ? "chip--ok" : d.tipo === "factura" && d.estado === "enviada" ? "chip--warn" : "";
             return `<tr class="fila-link" data-doc="${esc(d.id)}">
               <td><b>${esc(d.numero)}</b><small>${TIPOS[d.tipo]}</small></td>
               <td>${esc(d.cliente?.nombre || "—")}<small>${esc(d.eventoNombre || d.lineas?.[0]?.desc || "")}</small></td>
-              <td>${G().fechaCorta(d.fechaEmision)}</td><td>${G().fechaCorta(d.fechaVence)}</td>
+              <td>${G().fechaCorta(d.fechaEmision)}</td><td>${d.tipo === "factura" ? '<span class="adm__crumbs">—</span>' : G().fechaCorta(d.fechaVence)}</td>
               <td class="r"><b>${plata(total(d).total, d.moneda)}</b></td>
-              <td><span class="chip ${cls}">${vencida ? "Vencida" : esc(est || d.estado)}</span></td></tr>`;
+              <td><span class="chip ${cls}">${esc(est || d.estado)}</span></td></tr>`;
           }).join("")}</tbody></table></div>` : '<div class="adm__empty">No hay documentos aquí todavía.</div>'}
       </div>`;
     $("#irConfig")?.addEventListener("click", () => ctx.ir({ tipo: "facturas", config: true }));
@@ -677,7 +695,7 @@
         <h3>Detalle</h3>
         <div class="adm__fields">
           <label>Fecha de emisión<input type="date" id="fEmision" value="${esc(d.fechaEmision)}" ${bloqueada ? "disabled" : ""}/></label>
-          <label>${esF ? "Fecha de vencimiento" : "Válida hasta"}<input type="date" id="fVence" value="${esc(d.fechaVence)}" ${bloqueada ? "disabled" : ""}/></label>
+          ${esF ? "" : `<label>Válida hasta<input type="date" id="fVence" value="${esc(d.fechaVence)}" ${bloqueada ? "disabled" : ""}/></label>`}
           <label>Evento (opcional)<select id="fEvento" ${bloqueada ? "disabled" : ""}><option value="">— Ninguno —</option>${eventos.map((e) => `<option value="${esc(e.id)}" ${d.eventoId === e.id ? "selected" : ""}>${esc(e.nombre)} · ${G().fechaCorta(e.fecha)}</option>`).join("")}</select></label>
           <label>Tipo de trabajo<select id="fCat" ${bloqueada ? "disabled" : ""}>${Object.entries(G().TIPOS_EV).map(([k, v]) => `<option value="${k}" ${d.categoria === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
           <label>Moneda<select id="fMoneda" ${bloqueada ? "disabled" : ""}><option value="CRC" ${d.moneda === "CRC" ? "selected" : ""}>Colones (₡)</option><option value="USD" ${d.moneda === "USD" ? "selected" : ""}>Dólares ($)</option></select></label>
@@ -715,7 +733,7 @@
         return;
       }
       d.cliente = { nombre: $("#cNombre").value.trim(), cedula: $("#cCedula").value.trim(), telefono: $("#cTel").value.trim(), correo: $("#cCorreo").value.trim(), direccion: $("#cDir").value.trim() };
-      d.fechaEmision = $("#fEmision").value; d.fechaVence = $("#fVence").value;
+      d.fechaEmision = $("#fEmision").value; if ($("#fVence")) d.fechaVence = $("#fVence").value;
       d.eventoId = $("#fEvento").value;
       d.eventoNombre = d.eventoId ? (eventos.find((e) => e.id === d.eventoId) || {}).nombre || "" : "";
       d.categoria = $("#fCat").value; d.moneda = $("#fMoneda").value; d.tipoCambio = n($("#fTC").value) || "";
