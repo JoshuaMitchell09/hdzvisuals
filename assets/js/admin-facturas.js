@@ -403,7 +403,7 @@
     ov.innerHTML = `<div class="fenv__box" role="dialog" aria-modal="true"><button class="fenv__x" aria-label="Cerrar">&times;</button>
       <h3>${canal === "wa" ? "💬 Enviar por WhatsApp" : "✉ Enviar por correo"}</h3><div class="fenv__body"><p class="help">Preparando el PDF de ${esc(d.numero)}…</p></div></div>`;
     document.body.appendChild(ov);
-    const cerrarOv = () => ov.remove();
+    const cerrarOv = () => { ov.querySelectorAll('a[href^="blob:"]').forEach((a) => URL.revokeObjectURL(a.href)); ov.remove(); };
     ov.querySelector(".fenv__x").onclick = cerrarOv;
     ov.addEventListener("click", (e) => { if (e.target === ov) cerrarOv(); });
     const body = ov.querySelector(".fenv__body");
@@ -453,27 +453,71 @@
     }
     if (canal === "correo" && H.remotoPrivado) {
       const manual = body.innerHTML;
+      const box = ov.querySelector(".fenv__box");
+      const pagada = d.tipo === "factura" && d.estado === "pagada";
+      const estadoTxt = d.tipo === "factura" ? ESTADOS[d.estado] : ESTADOS_COT[d.estado];
+      const remitente = fd.emisor.correo || "Gmail del negocio";
+      const verUrl = URL.createObjectURL(blob);
+      box.classList.add("fenv__box--mail");
+      box.querySelector("h3").outerHTML = `
+        <header class="fm__head">
+          <span class="fm__ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6 8.5-6"/></svg></span>
+          <div><h3>Enviar por correo</h3><p>${esc(d.tipo === "factura" ? "Factura" : "Cotización")} ${esc(d.numero)} · ${esc(d.cliente?.nombre || "")}</p></div>
+          <span class="fm__chip ${pagada ? "is-ok" : ""}">${esc(estadoTxt || "")}</span>
+        </header>`;
       body.innerHTML = `
-        <div class="fenv__pdf"><span>PDF</span><div><b>${esc(file.name)}</b><small>${kb} KB · se adjunta solo</small></div></div>
-        <p class="help">Para: <b>${esc(correo)}</b><br>Asunto: ${esc(asunto)}</p>
-        <label class="fenv__msg">Mensaje<textarea id="fTexto" rows="8">${esc(texto)}</textarea></label>
-        <button class="abtn abtn--pink" id="fAuto">✉ Enviar ahora</button>
-        <p class="help" id="fEstado">Se envía desde el Gmail del negocio con el PDF adjunto.</p>
-        <button class="abtn abtn--sm" id="fManual" style="justify-self:start">Prefiero enviarlo yo desde mi correo</button>`;
-      body.querySelector("#fManual").addEventListener("click", () => { body.innerHTML = manual; conectarManual(); });
+        <div class="fm__campos">
+          <div class="fm__fila"><span class="fm__k">De</span><span class="fm__v">HDZVisuals <small>&lt;${esc(remitente)}&gt;</small></span></div>
+          <div class="fm__fila"><span class="fm__k">Para</span><span class="fm__v"><span class="fm__dest">${esc(d.cliente?.nombre ? d.cliente.nombre + " · " : "")}${esc(correo)}</span></span></div>
+          <label class="fm__fila"><span class="fm__k">Asunto</span><input class="fm__in" id="fAsunto" value="${esc(asunto)}" maxlength="200" /></label>
+        </div>
+        <textarea class="fm__msg" id="fTexto" rows="11" aria-label="Mensaje">${esc(texto)}</textarea>
+        <div class="fm__adj">
+          <span class="fm__pdf">PDF</span>
+          <div class="fm__adjtxt"><b>${esc(file.name)}</b><small>${kb} KB · adjunto</small></div>
+          <a class="fm__ver" href="${verUrl}" target="_blank" rel="noopener">Ver</a>
+        </div>
+        <p class="fm__estado" id="fEstado" hidden></p>
+        <footer class="fm__pie">
+          <button class="fm__alt" id="fManual" type="button">Enviar desde mi correo</button>
+          <div class="fm__acc">
+            <button class="abtn" id="fCancelar" type="button">Cancelar</button>
+            <button class="abtn abtn--pink" id="fAuto" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg><span>Enviar</span></button>
+          </div>
+        </footer>`;
+      body.classList.add("fm");
+      body.querySelector("#fCancelar").addEventListener("click", cerrarOv);
+      body.querySelector("#fManual").addEventListener("click", () => {
+        box.classList.remove("fenv__box--mail"); body.classList.remove("fm");
+        box.querySelector(".fm__head").outerHTML = "<h3>✉ Enviar desde tu correo</h3>";
+        body.innerHTML = manual; conectarManual();
+      });
       body.querySelector("#fAuto").addEventListener("click", async (ev) => {
         const btn = ev.currentTarget, est = body.querySelector("#fEstado");
-        btn.disabled = true; btn.textContent = "Enviando…"; est.textContent = "Enviando el correo con el PDF…";
+        const asuntoFinal = body.querySelector("#fAsunto").value.trim() || asunto;
+        btn.disabled = true; btn.classList.add("is-cargando"); btn.querySelector("span").textContent = "Enviando…";
+        est.hidden = true;
         try {
-          await enviarAuto({ para: correo, asunto, texto: body.querySelector("#fTexto").value, blob, nombre: file.name });
-          (d.envios = d.envios || []).push({ fecha: new Date().toISOString(), canal: "correo", para: correo });
+          await enviarAuto({ para: correo, asunto: asuntoFinal, texto: body.querySelector("#fTexto").value, blob, nombre: file.name });
+          const ahora = new Date();
+          (d.envios = d.envios || []).push({ fecha: ahora.toISOString(), canal: "correo", para: correo });
           await guardar(ctx);
+          box.querySelector(".fm__head").remove();
+          body.innerHTML = `
+            <div class="fm__ok">
+              <span class="fm__okico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+              <h3>Correo enviado</h3>
+              <p>La ${esc(d.tipo === "factura" ? "factura" : "cotización")} <b>${esc(d.numero)}</b> se envió a <b>${esc(correo)}</b> con el PDF adjunto.</p>
+              <small>${ahora.toLocaleString("es-CR", { dateStyle: "medium", timeStyle: "short" })} · también queda en tus Enviados de Gmail</small>
+              <button class="abtn abtn--pink" id="fListo" type="button">Listo</button>
+            </div>`;
+          body.querySelector("#fListo").addEventListener("click", cerrarOv);
           ctx.avisar(`Enviado a ${correo} ✓`);
-          cerrarOv();
         } catch (e) {
           console.error(e);
-          btn.disabled = false; btn.textContent = "✉ Reintentar";
-          est.innerHTML = `<b style="color:#ff7b93">No se envió:</b> ${esc(e.message)}${e.sinConfigurar ? "<br>Mientras tanto, usá «Prefiero enviarlo yo desde mi correo»." : ""}`;
+          btn.disabled = false; btn.classList.remove("is-cargando"); btn.querySelector("span").textContent = "Reintentar";
+          est.hidden = false;
+          est.innerHTML = `<b>No se envió.</b> ${esc(e.message)}${e.sinConfigurar ? " Podés usar «Enviar desde mi correo»." : ""}`;
         }
       });
       return;

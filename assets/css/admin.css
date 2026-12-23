@@ -439,3 +439,67 @@
 .fenv__msg { display: grid; gap: .35rem; font-size: .8rem; color: #9aa0b4; }
 .fenv__msg textarea { width: 100%; resize: vertical; min-height: 140px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); border-radius: 10px; color: #f3f4f7; padding: .7rem .8rem; font: inherit; font-size: .85rem; line-height: 1.5; }
 .fenv__box { max-height: calc(100vh - 2rem); overflow: auto; }
+
+/* Ventana de correo (estilo redactar) */
+.fenv__box--mail { width: min(640px, 100%); padding: 0; overflow: hidden; }
+.fenv__box--mail .fenv__x { top: 1.05rem; right: 1rem; z-index: 2; }
+.fm__head { display: flex; align-items: center; gap: .85rem; padding: 1.1rem 3.6rem 1.05rem 1.3rem; border-bottom: 1px solid rgba(255,255,255,.07); background: linear-gradient(180deg, rgba(255,255,255,.03), transparent); }
+.fm__head h3 { margin: 0; font-size: 1.02rem; font-weight: 700; }
+.fm__head p { margin: .1rem 0 0; font-size: .78rem; color: #9aa0b4; }
+.fm__ico { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(240,74,114,.14); color: #f04a72; }
+.fm__ico svg { width: 21px; height: 21px; }
+.fm__chip { margin-left: auto; flex: none; font-size: .68rem; font-weight: 600; letter-spacing: .04em; padding: .3rem .65rem; border-radius: 99px; background: rgba(253,208,106,.12); color: #fdd06a; white-space: nowrap; }
+.fm__chip.is-ok { background: rgba(10,214,156,.12); color: #0ad69c; }
+.fenv__body.fm { gap: 0; }
+.fm__campos { padding: .2rem 1.3rem; border-bottom: 1px solid rgba(255,255,255,.07); }
+.fm__fila { display: flex; align-items: center; gap: .9rem; min-height: 46px; border-bottom: 1px solid rgba(255,255,255,.05); }
+.fm__fila:last-child { border-bottom: 0; }
+.fm__k { flex: none; width: 58px; font-size: .78rem; color: #8a8fa0; }
+.fm__v { flex: 1; min-width: 0; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm__v small { color: #8a8fa0; font-size: .8rem; }
+.fm__dest { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: .22rem .65rem; border-radius: 99px; background: rgba(255,255,255,.07); font-size: .82rem; vertical-align: middle; }
+.fm__in { flex: 1; min-width: 0; background: transparent; border: 0; color: #f3f4f7; font: inherit; font-size: .9rem; font-weight: 600; padding: .55rem 0; outline: none; }
+.fm__in:focus { box-shadow: inset 0 -2px 0 #f04a72; }
+.fm__msg { display: block; width: 100%; min-height: 230px; resize: vertical; border: 0; outline: none; background: transparent; color: #e4e6ee; font: inherit; font-size: .88rem; line-height: 1.65; padding: 1rem 1.3rem; }
+.fm__adj { display: flex; align-items: center; gap: .8rem; margin: 0 1.3rem 1rem; padding: .6rem .75rem; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); max-width: 380px; }
+.fm__pdf { flex: none; width: 34px; height: 40px; border-radius: 6px; background: #f04a72; color: #fff; font-size: .62rem; font-weight: 800; letter-spacing: .05em; display: grid; place-items: center; }
+.fm__adjtxt { flex: 1; min-width: 0; }
+.fm__adjtxt b { display: block; font-size: .8rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm__adjtxt small { color: #8a8fa0; font-size: .72rem; }
+.fm__ver { flex: none; font-size: .78rem; font-weight: 600; color: #f04a72; text-decoration: none; padding: .3rem .6rem; border-radius: 8px; }
+.fm__ver:hover { background: rgba(240,74,114,.12); }
+.fm__estado { margin: 0 1.3rem 1rem; padding: .7rem .9rem; border-radius: 10px; background: rgba(240,74,114,.1); border: 1px solid rgba(240,74,114,.3); color: #ffb3c4; font-size: .82rem; line-height: 1.5; }
+.fm__estado b { color: #ff7b93; }
+.fm__pie { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .9rem 1.3rem; border-top: 1px solid rgba(255,255,255,.07); background: rgba(0,0,0,.18); }
+.fm__alt { background: none; border: 0; color: #9aa0b4; font: inherit; font-size: .8rem; cursor: pointer; padding: .4rem 0; text-decoration: underline; text-underline-offset: 3px; }
+.fm__alt:hover { color: #fff; }
+.fm__acc { display: flex; gap: .55rem; }
+.fenv__body.fm .fm__acc .abtn--pink { width: auto; padding: .7rem 1.35rem; display: inline-flex; align-items: center; gap: .5rem; }
+.fm__acc .abtn--pink svg { width: 16px; height: 16px; }
+.fm__acc .abtn--pink.is-cargando svg { animation: fmVuelo 1s ease-in-out infinite; }
+@keyframes fmVuelo { 50% { transform: translate(3px, -3px); opacity: .5; } }
+.fm__ok { text-align: center; padding: 2.4rem 1.6rem 1.8rem; display: grid; justify-items: center; gap: .55rem; }
+.fm__okico { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: rgba(10,214,156,.14); color: #0ad69c; margin-bottom: .4rem; animation: fmPop .45s cubic-bezier(.2,1.4,.4,1); }
+.fm__okico svg { width: 30px; height: 30px; }
+@keyframes fmPop { from { transform: scale(.4); opacity: 0; } }
+.fm__ok h3 { margin: 0; font-size: 1.2rem; }
+.fm__ok p { margin: 0; color: #c9cddb; font-size: .9rem; line-height: 1.55; max-width: 380px; }
+.fm__ok small { color: #8a8fa0; font-size: .76rem; }
+.fenv__body.fm .fm__ok .abtn--pink { width: auto; margin-top: .9rem; padding: .7rem 2.2rem; }
+@media (max-width: 560px) {
+  .fenv { padding: 0; align-items: end; }
+  .fenv__box--mail { border-radius: 18px 18px 0 0; max-height: 94vh; }
+  .fm__head { padding-left: 1rem; }
+  .fm__chip { display: none; }
+  .fm__campos, .fm__msg { padding-left: 1rem; padding-right: 1rem; }
+  .fm__adj, .fm__estado { margin-left: 1rem; margin-right: 1rem; }
+  .fm__pie { flex-direction: column-reverse; align-items: stretch; padding: .8rem 1rem 1rem; }
+  .fm__acc { display: grid; grid-template-columns: 1fr 2fr; }
+  .fm__alt { text-align: center; }
+}
+.fenv, .fenv * { box-sizing: border-box; }
+.fm__msg { margin-bottom: .4rem; border-bottom: 1px solid rgba(255,255,255,.05); }
+.fm__adj { margin-top: .9rem; }
+.fenv__box--mail { display: flex; flex-direction: column; }
+.fenv__box--mail .fenv__body.fm { display: flex; flex-direction: column; min-height: 0; overflow: auto; }
+@media (max-width: 560px) { .fm__msg { min-height: 200px; } .fm__adj { max-width: none; } }
