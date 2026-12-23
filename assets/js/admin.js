@@ -233,7 +233,7 @@ const ADMIN_PIN = "hdz2026";
     root.innerHTML = `
       <div class="adm">
         <aside class="adm__side">
-          <div class="adm__brand"><img src="assets/img/logo-icono.png" alt="" /><div>HDZVisuals<small>ADMINISTRACIÓN</small></div></div>
+          <div class="adm__brand"><img src="assets/img/logo-icono.png" alt="" /><div>HDZVisuals<small>ADMINISTRACIÓN · v${esc(window.HDZ_VERSION || "")}</small></div></div>
           <nav class="adm__nav">
             <p class="adm__group">Gestión</p>
             ${[["dashboard", "Dashboard", ""], ["blog", "Blog", (data.blog || []).length], ["agenda", "Agenda", (data.eventos || []).filter((e) => e.fecha >= new Date().toISOString().slice(0, 10)).length], ["conta", "Contabilidad", "lock"], ["facturas", "Facturas", "lock"], ["stats", "Estadísticas", ""]]
