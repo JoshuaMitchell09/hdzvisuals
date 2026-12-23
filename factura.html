@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Factura · HDZVisuals</title>
+  <link rel="icon" href="assets/img/logo-icono.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;800&family=Space+Mono&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { min-height: 100vh; background: #07080d; color: #f3f4f7; font-family: Poppins, system-ui, sans-serif; }
+    .grad { height: 4px; background: linear-gradient(100deg, #fdd06a, #f04a72 40%, #128db8 75%, #0ad69c); }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem clamp(1rem, 4vw, 2.5rem); }
+    .marca { display: flex; align-items: center; gap: .7rem; color: inherit; text-decoration: none; }
+    .marca img { width: 38px; }
+    .marca b { font-size: 1.15rem; font-weight: 800; }
+    .marca b span { font-weight: 400; }
+    .btn { display: inline-flex; align-items: center; gap: .5rem; border: 0; border-radius: 999px; padding: .8rem 1.3rem; font: 600 .95rem Poppins, sans-serif; cursor: pointer; text-decoration: none; }
+    .btn--pink { background: #f04a72; color: #fff; box-shadow: 0 12px 30px -12px rgba(240,74,114,.8); }
+    .btn--ghost { background: rgba(255,255,255,.08); color: #fff; }
+    .btn:disabled { opacity: .6; cursor: wait; }
+    main { max-width: 860px; margin: 0 auto; padding: .5rem clamp(.75rem, 3vw, 2rem) 3rem; }
+    .acciones { display: flex; flex-wrap: wrap; gap: .6rem; justify-content: center; margin: .5rem 0 1.2rem; }
+    .hoja { background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 30px 80px -30px rgba(0,0,0,.9); }
+    .hoja img { display: block; width: 100%; height: auto; }
+    .estado { text-align: center; padding: 4rem 1rem; color: #9aa0b4; line-height: 1.6; }
+    .estado b { color: #fff; display: block; font-size: 1.2rem; margin-bottom: .4rem; }
+    .spin { width: 34px; height: 34px; margin: 0 auto 1rem; border-radius: 50%; border: 3px solid rgba(255,255,255,.12); border-top-color: #f04a72; animation: g 0.9s linear infinite; }
+    @keyframes g { to { transform: rotate(360deg); } }
+    footer { text-align: center; font-family: "Space Mono", monospace; font-size: .72rem; letter-spacing: .14em; color: #6f7487; padding: 0 1rem 2rem; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <div class="grad"></div>
+  <header>
+    <a class="marca" href="./"><img src="assets/img/logo-icono.png" alt="" /><b>HDZ<span>Visuals</span></b></a>
+    <a class="btn btn--ghost" id="wa" href="https://wa.me/50672007928" target="_blank" rel="noopener">WhatsApp</a>
+  </header>
+  <main>
+    <div class="acciones" id="acciones" hidden>
+      <button class="btn btn--pink" id="pdf">⬇ Descargar PDF</button>
+    </div>
+    <div id="vista"><div class="estado"><div class="spin"></div>Cargando la factura…</div></div>
+  </main>
+  <footer>Narrando historias a través del lente</footer>
+  <script src="assets/js/config.js"></script>
+  <script>
+    (async () => {
+      const vista = document.getElementById("vista");
+      const fallo = (t, d) => { vista.innerHTML = `<div class="estado"><b>${t}</b>${d}</div>`; };
+      const CFG = window.HDZ_CONFIG || {};
+      if (CFG.WHATSAPP) document.getElementById("wa").href = "https://wa.me/" + CFG.WHATSAPP;
+      const [id, llave] = location.hash.slice(1).split(".");
+      if (!/^[\w-]{16,}$/.test(id || "") || !/^[\w-]{16,}$/.test(llave || "")) return fallo("Enlace incompleto", "Pedí que te reenvíen el enlace de la factura.");
+      const b = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
+      let img;
+      try {
+        const url = `${String(CFG.SUPABASE_URL).replace(/\/$/, "")}/storage/v1/object/public/portafolio/facturas/${id}.jpg?t=${Date.now()}`;
+        const r = await fetch(url, { cache: "no-store" });
+        if (!r.ok) return fallo("No encontramos esta factura", "Puede que haya sido reemplazada. Pedí que te reenvíen el enlace.");
+        const datos = new Uint8Array(await r.arrayBuffer());
+        const k = await crypto.subtle.importKey("raw", b(llave), "AES-GCM", false, ["decrypt"]);
+        const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: datos.slice(0, 12) }, k, datos.slice(12));
+        img = new Blob([plano], { type: "image/jpeg" });
+      } catch (e) {
+        return fallo("No se pudo abrir la factura", "Revisá que el enlace esté completo o pedí que te lo reenvíen.");
+      }
+      const src = URL.createObjectURL(img);
+      vista.innerHTML = `<div class="hoja"><img id="fimg" src="${src}" alt="Factura de HDZVisuals" /></div>`;
+      document.getElementById("acciones").hidden = false;
+      document.getElementById("pdf").addEventListener("click", async (ev) => {
+        const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "Preparando PDF…";
+        try {
+          if (!window.jspdf) await new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+          const el = document.getElementById("fimg");
+          const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", compress: true });
+          const W = 210, H = 297, alto = (el.naturalHeight * W) / el.naturalWidth;
+          const datos = await new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(img); });
+          for (let y = 0, p = 0; y < alto - 0.5; y += H, p++) { if (p) pdf.addPage(); pdf.addImage(datos, "JPEG", 0, -y, W, alto); }
+          pdf.save("Factura HDZVisuals.pdf");
+        } catch (e) { alert("No se pudo crear el PDF. Podés mantener presionada la imagen para guardarla."); }
+        btn.disabled = false; btn.textContent = "⬇ Descargar PDF";
+      });
+    })();
+  </script>
+</body>
+</html>

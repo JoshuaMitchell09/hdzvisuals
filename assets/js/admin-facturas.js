@@ -226,45 +226,98 @@
   }
   // «La Adelita» → completo; «Juan Pérez Mora» → «Juan»
   const saludo = (n) => { const p = String(n).trim().split(/\s+/); return p[0].length <= 3 || p.length <= 2 && /^[A-ZÁÉÍÓÚÑ]{2,}$/.test(p[0]) ? p.slice(0, 3).join(" ") : p[0]; };
-  function mensajeWa(d) {
+  // Mensajes al cliente: distintos si la factura está pendiente de pago o ya fue cancelada (pagada)
+  const limpiar = (l) => l.filter((x, i, a) => x !== null && !(x === "" && a[i - 1] === "")).join("\n").trim();
+  function partes(d) {
     const e = fd.emisor, t = total(d), m = d.moneda || "CRC";
-    const lineas = [
-      `¡Hola${d.cliente?.nombre ? " " + saludo(d.cliente.nombre) : ""}! Te comparto la ${d.tipo === "factura" ? (e.titulo || "factura").toLowerCase() : "cotización"} ${d.numero} de HDZVisuals:`,
+    const pagada = d.tipo === "factura" && d.estado === "pagada";
+    const doc = d.tipo === "factura" ? "factura" : "cotización";
+    const detalle = (vineta) => (d.lineas || []).filter((l) => l.desc).map((l) => `${vineta} ${l.desc}${+l.cant > 1 ? ` x${l.cant}` : ""}: ${plata((+l.cant || 0) * (+l.precio || 0), m)}`);
+    const hola = d.cliente?.nombre ? " " + saludo(d.cliente.nombre) : "";
+    const evento = d.eventoNombre ? ` por ${d.eventoNombre}` : "";
+    const pagadaEl = d.pagadaEl ? G().fechaCorta(d.pagadaEl) : "";
+    return { e, t, m, pagada, doc, detalle, hola, evento, pagadaEl, total: plata(t.total, m) };
+  }
+  function mensajeWa(d, enlace) {
+    const { e, pagada, doc, detalle, hola, evento, pagadaEl, total: tot } = partes(d);
+    const pdf = enlace
+      ? [`📄 ${pagada ? "Tu factura cancelada" : `Ver y descargar la ${doc}`} en PDF:`, enlace]
+      : [pagada ? "Te adjunto la factura cancelada en PDF." : `Te adjunto el PDF de la ${doc}.`];
+    if (pagada) return limpiar([
+      `¡Hola${hola}! ✅ Recibimos tu pago de la factura ${d.numero}${evento}. ¡Muchas gracias!`,
       "",
-      ...(d.lineas || []).filter((l) => l.desc).map((l) => `• ${l.desc}${+l.cant > 1 ? ` x${l.cant}` : ""}: ${plata((+l.cant || 0) * (+l.precio || 0), m)}`),
+      ...detalle("•"),
       "",
-      `*Total: ${plata(t.total, m)}*`,
+      `*Total cancelado: ${tot}*`,
+      `Pagada${pagadaEl ? ` el ${pagadaEl}` : ""}${d.metodoPago ? ` por ${d.metodoPago}` : ""}.`,
+      "",
+      ...pdf,
+      "",
+      "Fue un gusto trabajar con vos. ¡Cuando quieras, aquí estamos! 📸",
+    ]);
+    return limpiar([
+      `¡Hola${hola}! Te comparto la ${d.tipo === "factura" ? (e.titulo || "factura").toLowerCase() : "cotización"} ${d.numero} de HDZVisuals${evento}:`,
+      "",
+      ...detalle("•"),
+      "",
+      `*Total: ${tot}*`,
       d.tipo === "factura" ? `Vence: ${G().fechaCorta(d.fechaVence)}` : `Válida hasta: ${G().fechaCorta(d.fechaVence)}`,
-      d.tipo === "factura" && e.sinpe ? `SINPE Móvil: ${e.sinpe}${e.nombre ? " (" + e.nombre + ")" : ""}` : "",
-      d.tipo === "factura" && e.iban ? `IBAN: ${e.iban}` : "",
+      ...(d.tipo === "factura" ? [
+        "",
+        e.sinpe || e.iban ? "*Para pagar:*" : null,
+        e.sinpe ? `SINPE Móvil: ${e.sinpe}${e.nombre ? " (" + e.nombre + ")" : ""}` : null,
+        e.iban ? `IBAN: ${e.iban}${e.banco ? " · " + e.banco : ""}` : null,
+        e.sinpe || e.iban ? "Cuando pagues, enviame el comprobante por aquí. 🙌" : null,
+      ] : ["", "Si te parece bien, confirmame y reservamos la fecha. 🙌"]),
       "",
-      "Te adjunto el PDF de la factura. ¡Gracias! 📸",
-    ];
-    return lineas.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n");
+      ...pdf,
+      "",
+      "¡Gracias! 📸",
+    ]);
   }
 
   // Correo: asunto y texto (sin el formato de WhatsApp)
   function mensajeCorreo(d) {
-    const e = fd.emisor, t = total(d), m = d.moneda || "CRC";
+    const { e, pagada, doc, detalle, hola, evento, pagadaEl, total: tot } = partes(d);
     const nombreDoc = d.tipo === "factura" ? (e.titulo || "Factura") : "Cotización";
-    const asunto = `${nombreDoc} ${d.numero} · HDZVisuals`;
-    const cuerpo = [
-      `Hola${d.cliente?.nombre ? " " + saludo(d.cliente.nombre) : ""},`,
-      "",
-      `Te adjunto la ${nombreDoc.toLowerCase()} ${d.numero} de HDZVisuals${d.eventoNombre ? ` por ${d.eventoNombre}` : ""}.`,
-      "",
-      ...(d.lineas || []).filter((l) => l.desc).map((l) => `- ${l.desc}${+l.cant > 1 ? ` x${l.cant}` : ""}: ${plata((+l.cant || 0) * (+l.precio || 0), m)}`),
-      "",
-      `Total: ${plata(t.total, m)}`,
-      d.tipo === "factura" ? `Vence: ${G().fechaCorta(d.fechaVence)}` : `Válida hasta: ${G().fechaCorta(d.fechaVence)}`,
-      d.tipo === "factura" && e.sinpe ? `SINPE Móvil: ${e.sinpe}${e.nombre ? " (" + e.nombre + ")" : ""}` : "",
-      d.tipo === "factura" && e.iban ? `IBAN: ${e.iban}${e.banco ? " · " + e.banco : ""}` : "",
-      "",
-      "¡Gracias por confiar en HDZVisuals!",
-      e.nombre || "HDZVisuals",
-      e.telefono ? `WhatsApp ${e.telefono}` : "",
-    ];
-    return { asunto, cuerpo: cuerpo.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n") };
+    const firma = ["", "¡Gracias por confiar en HDZVisuals!", e.nombre || "HDZVisuals", e.telefono ? `WhatsApp ${e.telefono}` : null];
+    if (pagada) return {
+      asunto: `Pago recibido · Factura ${d.numero} · HDZVisuals`,
+      cuerpo: limpiar([
+        `Hola${hola},`,
+        "",
+        `Confirmamos que recibimos el pago de la factura ${d.numero}${evento}. ¡Muchas gracias!`,
+        "",
+        ...detalle("-"),
+        "",
+        `Total cancelado: ${tot}`,
+        `Fecha de pago: ${pagadaEl || G().fechaCorta(G().hoyISO())}${d.metodoPago ? ` · ${d.metodoPago}` : ""}`,
+        "",
+        "Te adjunto la factura cancelada en PDF para tus registros.",
+        ...firma,
+      ]),
+    };
+    return {
+      asunto: `${nombreDoc} ${d.numero} · HDZVisuals`,
+      cuerpo: limpiar([
+        `Hola${hola},`,
+        "",
+        `Te adjunto la ${nombreDoc.toLowerCase()} ${d.numero} de HDZVisuals${evento}.`,
+        "",
+        ...detalle("-"),
+        "",
+        `Total: ${tot}`,
+        d.tipo === "factura" ? `Vence: ${G().fechaCorta(d.fechaVence)}` : `Válida hasta: ${G().fechaCorta(d.fechaVence)}`,
+        ...(d.tipo === "factura" ? [
+          "",
+          e.sinpe || e.iban ? "Formas de pago:" : null,
+          e.sinpe ? `SINPE Móvil: ${e.sinpe}${e.nombre ? " (" + e.nombre + ")" : ""}` : null,
+          e.iban ? `IBAN: ${e.iban}${e.banco ? " · " + e.banco : ""}` : null,
+          e.sinpe || e.iban ? "Cuando realices el pago, por favor respondé este correo con el comprobante." : null,
+        ] : ["", `Esta cotización es válida hasta el ${G().fechaCorta(d.fechaVence)}. Si estás de acuerdo, respondé este correo y reservamos la fecha.`]),
+        ...firma,
+      ]),
+    };
   }
 
   /* ---------- PDF como archivo (para adjuntarlo) ---------- */
@@ -298,7 +351,9 @@
         if (pag) pdf.addPage();
         pdf.addImage(img, "JPEG", 0, -y, W, alto);
       }
-      return pdf.output("blob");
+      const salida = pdf.output("blob");
+      salida.imagen = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.9));
+      return salida;
     } finally { fr.remove(); }
   }
   const nombrePDF = (d) => `${d.tipo === "factura" ? "Factura" : "Cotizacion"} ${d.numero} HDZVisuals${d.cliente?.nombre ? " - " + d.cliente.nombre : ""}.pdf`.replace(/[\\/:*?"<>|]/g, "");
@@ -321,6 +376,24 @@
     return data;
   }
 
+  // Enlace privado: la imagen de la factura se sube CIFRADA; la llave va solo en el enlace (#),
+  // así nadie que no tenga el enlace puede verla aunque el archivo esté en un depósito público.
+  const b64url = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const deB64url = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4)), (c) => c.charCodeAt(0));
+  async function publicarEnlace(d, imagen) {
+    if (!H.remotoPrivado || !imagen || !window.crypto?.subtle) return null;
+    d.enlace = d.enlace && d.enlace.id && d.enlace.llave ? d.enlace : { id: b64url(crypto.getRandomValues(new Uint8Array(16))), llave: b64url(crypto.getRandomValues(new Uint8Array(16))) };
+    const llave = await crypto.subtle.importKey("raw", deB64url(d.enlace.llave), "AES-GCM", false, ["encrypt"]);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const cifrado = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, llave, await imagen.arrayBuffer()));
+    const datos = new Uint8Array(iv.length + cifrado.length); datos.set(iv); datos.set(cifrado, iv.length);
+    const sb = await H.sb();
+    const { error } = await sb.storage.from("portafolio").upload(`facturas/${d.enlace.id}.jpg`, new Blob([datos], { type: "image/jpeg" }), { contentType: "image/jpeg", cacheControl: "60", upsert: true });
+    if (error) throw new Error(error.message);
+    const local = /^(localhost|127\.|0\.0\.0\.0)/.test(location.hostname);
+    return new URL(`${local ? "factura.html" : "factura"}#${d.enlace.id}.${d.enlace.llave}`, location.href.split("#")[0].replace(/[^/]*$/, "")).href;
+  }
+
   // Ventana de envío: primero se arma el PDF, luego un toque comparte (el navegador lo exige)
   async function enviar(ctx, d, canal) {
     const correo = (d.cliente?.correo || "").trim();
@@ -340,7 +413,13 @@
     const file = new File([blob], nombrePDF(d), { type: "application/pdf" });
     const puedeCompartir = !!(navigator.canShare && navigator.canShare({ files: [file] }));
     const tel = telWa(d.cliente?.telefono);
-    const texto = canal === "wa" ? mensajeWa(d) : mensajeCorreo(d).cuerpo;
+    let enlace = null;
+    if (canal === "wa" && H.remotoPrivado) {
+      body.innerHTML = `<p class="help">Creando el enlace de la factura…</p>`;
+      try { enlace = await publicarEnlace(d, blob.imagen); if (enlace) await guardar(ctx); }
+      catch (e) { console.error(e); enlace = null; }
+    }
+    const texto = canal === "wa" ? mensajeWa(d, enlace) : mensajeCorreo(d).cuerpo;
     const { asunto } = mensajeCorreo(d);
     const abrirWa = () => window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`, "_blank", "noopener");
     const mailto = `mailto:${encodeURIComponent(correo)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`;
@@ -356,6 +435,22 @@
         <button class="abtn abtn--pink" id="fAbrir">${canal === "wa" ? "Descargar PDF y abrir WhatsApp" : "Descargar PDF y abrir el correo"}</button>
         <p class="help">Se descarga el PDF y se abre ${canal === "wa" ? "WhatsApp con el mensaje listo" : "tu correo con el destinatario, el asunto y el mensaje listos"}. <b>Arrastrá el PDF descargado</b> ${canal === "wa" ? "al chat" : "al correo"} (o usá el clip 📎) y enviá.</p>
         <div class="adm__row"><button class="abtn abtn--sm" id="fBajar">⬇ Solo descargar PDF</button></div>`}`;
+    if (canal === "wa" && enlace) {
+      body.innerHTML = `
+        <div class="fenv__pdf"><span>🔗</span><div><b>Enlace de la ${d.tipo === "factura" ? "factura" : "cotización"} listo</b><small>El cliente la abre y descarga el PDF desde el enlace</small></div></div>
+        <p class="help">${tel ? `Para: <b>${esc(d.cliente.telefono)}</b>` : "No hay teléfono del cliente: vas a elegir el chat en WhatsApp."}</p>
+        <label class="fenv__msg">Mensaje<textarea id="fTexto" rows="9">${esc(texto)}</textarea></label>
+        <button class="abtn abtn--pink" id="fWa">💬 Abrir WhatsApp con el mensaje</button>
+        <div class="adm__row"><button class="abtn abtn--sm" id="fCopiar">Copiar enlace</button><a class="abtn abtn--sm" href="${esc(enlace)}" target="_blank" rel="noopener">Ver cómo lo ve el cliente</a><button class="abtn abtn--sm" id="fBajar">⬇ Descargar PDF</button></div>`;
+      body.querySelector("#fWa").addEventListener("click", () => {
+        window.open(`https://wa.me/${tel}?text=${encodeURIComponent(body.querySelector("#fTexto").value)}`, "_blank", "noopener");
+        (d.envios = d.envios || []).push({ fecha: new Date().toISOString(), canal: "whatsapp", para: d.cliente?.telefono || "" });
+        guardar(ctx); cerrarOv();
+      });
+      body.querySelector("#fCopiar").addEventListener("click", async () => ctx.avisar((await copiar(enlace)) ? "Enlace copiado" : enlace));
+      body.querySelector("#fBajar").addEventListener("click", () => descargarBlob(blob, file.name));
+      return;
+    }
     if (canal === "correo" && H.remotoPrivado) {
       const manual = body.innerHTML;
       body.innerHTML = `
@@ -736,5 +831,5 @@
   H.adminPaginas = H.adminPaginas || {};
   H.adminPaginas.facturas = pagina;
   // Para pruebas / vista previa
-  H._facturas = { htmlDocumento: (d) => htmlDocumento(d), cargar, generarPDF: (d) => generarPDF(d), mensajeCorreo: (d) => mensajeCorreo(d) };
+  H._facturas = { htmlDocumento: (d) => htmlDocumento(d), cargar, generarPDF: (d) => generarPDF(d), mensajeCorreo: (d) => mensajeCorreo(d), mensajeWa: (d, l) => mensajeWa(d, l) };
 })();
