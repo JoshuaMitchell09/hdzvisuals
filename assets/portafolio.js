@@ -1008,10 +1008,14 @@ window.PORTAFOLIO = {
     {
       "id": "deportes",
       "nombre": "Deportes",
-      "tipo": "general",
+      "tipo": "deportes",
       "descripcion": "Velocidad, esfuerzo y emoción en cada jugada.",
       "portada": null,
-      "fotos": []
+      "divisiones": [
+        "Primera División Masculina",
+        "Primera División Femenina"
+      ],
+      "artistas": []
     },
     {
       "id": "retratos",

@@ -146,9 +146,17 @@ def main():
         try:
             txt = SALIDA.read_text(encoding="utf-8")
             previo = json.loads(txt[txt.index("{"):txt.rindex("}") + 1])
-            for clave in ("blog", "eventos", "secciones"):
+            for clave in ("blog", "eventos", "secciones", "sobre"):
                 if previo.get(clave):
                     data[clave] = previo[clave]
+            # Deportes (división → torneo → partido) se administra desde el panel: se conserva tal cual
+            for pc in previo.get("categorias", []):
+                if pc.get("tipo") == "deportes":
+                    i = next((k for k, c in enumerate(data["categorias"]) if c["id"] == pc["id"]), None)
+                    if i is None:
+                        data["categorias"].append(pc)
+                    elif not data["categorias"][i].get("fotos") and not data["categorias"][i].get("artistas"):
+                        data["categorias"][i] = pc
             # conservar nombres, lugares y fechas de artistas escritos a mano
             viejos = {(c.get("id"), a.get("id")): a for c in previo.get("categorias", []) for a in c.get("artistas", []) or []}
             for c in data["categorias"]:
@@ -168,7 +176,9 @@ def main():
     )
     print(f"Listo: {SALIDA.relative_to(RAIZ)}")
     for c in data["categorias"]:
-        if c["tipo"] == "artistas":
+        if c["tipo"] == "deportes":
+            print(f"  {c['nombre']}: {len(c.get('artistas', []))} partidos (se administran desde el panel)")
+        elif c["tipo"] == "artistas":
             print(f"  {c['nombre']}: {len(c['artistas'])} artistas")
             for a in c["artistas"]:
                 print(f"     - {a['nombre']}: {len(a['fotos'])} archivos{' + portada' if a['portada'] else ''}")

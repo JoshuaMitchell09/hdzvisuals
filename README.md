@@ -122,3 +122,11 @@ que envía el correo con el PDF adjunto desde el Gmail del negocio (solo para cu
    pegar el contenido de `supabase/functions/enviar-factura/index.ts` y desplegar.
 
 Si no está configurada, la ventana ofrece enviarlo a mano (descargar el PDF y abrir el correo).
+
+## Deportes (división → torneo → partido)
+
+La categoría Deportes funciona como Conciertos, pero por ramas: **divisiones** (Primera División Masculina,
+Primera División Femenina, y las que se agreguen), adentro el **torneo y año** (Apertura / Clausura) y los
+**partidos** (equipo local vs rival, jornada, fecha y estadio opcionales, portada y galería).
+Se administra desde el panel (Categorías → Deportes) con la sesión de administrador y se publica en línea al
+instante (tabla `sitio`, fotos con miniatura en el bucket). `generar-portafolio.py` la conserva tal cual.

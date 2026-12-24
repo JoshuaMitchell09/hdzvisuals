@@ -240,7 +240,7 @@
     const posts = data.blog || [];
     const publicados = posts.filter((b) => b.publicado).length;
     const fotos = H.todasLasRefs(data).length;
-    const artistas = data.categorias.reduce((s, x) => s + (x.artistas || []).length, 0);
+    const artistas = data.categorias.reduce((s, x) => s + (x.tipo === "artistas" ? (x.artistas || []).length : 0), 0);
     const saludo = ahora.getHours() < 12 ? "Buenos días" : ahora.getHours() < 19 ? "Buenas tardes" : "Buenas noches";
     const fechaHoy = ahora.toLocaleDateString("es-CR", { weekday: "long", day: "numeric", month: "long" });
     const porTipo = Object.entries(c.movimientos.filter((m) => enPeriodo(m, "anio")).reduce((acc, m) => { acc[m.categoria || "otro"] = (acc[m.categoria || "otro"] || 0) + num(m.ingreso); return acc; }, {}))

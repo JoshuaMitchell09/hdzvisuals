@@ -248,7 +248,7 @@ const ADMIN_PIN = "hdz2026";
             ${data.categorias.map((c, i) => `
               <button class="adm__item ${(sel.id === c.id && sel.tipo === "cat") || sel.cat === c.id ? "is-on" : ""}" data-cat="${esc(c.id)}">
                 <span class="sw" style="background:${COLORES[i % COLORES.length]}"></span>${esc(c.nombre)}
-                <em>${c.tipo === "artistas" ? (c.artistas || []).length + " art." : (c.fotos || []).length}</em>
+                <em>${c.tipo === "artistas" ? (c.artistas || []).length + " art." : c.tipo === "deportes" ? (c.artistas || []).length + " part." : (c.fotos || []).length}</em>
               </button>`).join("")}
             <button class="adm__add" id="addCat">＋ Nueva categoría</button>
           </nav>
@@ -293,6 +293,7 @@ const ADMIN_PIN = "hdz2026";
     else if (sel.tipo === "sobre") pSobre();
     else if (sel.tipo === "intro") pIntro();
     else if (sel.tipo === "cat") pCategoria(cat(sel.id));
+    else if (cat(sel.cat).tipo === "deportes") pPartido(cat(sel.cat), cat(sel.cat).artistas.find((a) => a.id === sel.id));
     else pArtista(cat(sel.cat), cat(sel.cat).artistas.find((a) => a.id === sel.id));
     $$("video", root).forEach((v) => { v.addEventListener("mouseenter", () => v.play().catch(() => {})); v.addEventListener("mouseleave", () => v.pause()); });
   }
@@ -444,7 +445,7 @@ const ADMIN_PIN = "hdz2026";
   /* ---------- Categoría ---------- */
   function pCategoria(c) {
     const idx = data.categorias.indexOf(c);
-    const vacia = c.tipo === "artistas" ? !(c.artistas || []).length : !(c.fotos || []).length;
+    const vacia = H.conRamas(c) ? !(c.artistas || []).length : !(c.fotos || []).length;
     $("#crumbs").innerHTML = `<p class="adm__crumbs">Categoría ${idx + 1} de ${data.categorias.length}</p><h2>${esc(c.nombre)}</h2>`;
     $("#content").innerHTML = `
       <div class="adm__card">
@@ -461,6 +462,7 @@ const ADMIN_PIN = "hdz2026";
             <select id="cTipo" ${vacia ? "" : "disabled"}>
               <option value="general" ${c.tipo === "general" ? "selected" : ""}>General (solo fotos y videos)</option>
               <option value="artistas" ${c.tipo === "artistas" ? "selected" : ""}>Por artistas (nombre + portada + galería)</option>
+              <option value="deportes" ${c.tipo === "deportes" ? "selected" : ""}>Deportes (división → torneo → partido)</option>
             </select>
           </label>
         </div>
@@ -477,7 +479,7 @@ const ADMIN_PIN = "hdz2026";
       const tipo = $("#cTipo").value;
       if (vacia && tipo !== c.tipo) {
         c.tipo = tipo;
-        if (tipo === "artistas") { c.artistas = []; delete c.fotos; } else { c.fotos = []; delete c.artistas; }
+        if (tipo === "artistas" || tipo === "deportes") { c.artistas = []; delete c.fotos; if (tipo === "deportes") c.divisiones = [...H.DIVISIONES]; } else { c.fotos = []; delete c.artistas; delete c.divisiones; }
       }
       guardar("Categoría guardada");
     });
@@ -486,7 +488,9 @@ const ADMIN_PIN = "hdz2026";
     $("#borrarCat").addEventListener("click", () => borrarCategoria(c));
 
     const body = $("#catBody");
-    if (c.tipo === "artistas") {
+    if (c.tipo === "deportes") {
+      cuerpoDeportes(c, body);
+    } else if (c.tipo === "artistas") {
       body.innerHTML = `
         <div class="adm__card">
           <h3>Artistas <span class="adm__crumbs">${(c.artistas || []).length} en total</span></h3>
@@ -547,6 +551,212 @@ const ADMIN_PIN = "hdz2026";
     for (const r of refs) await soltarRef(r);
     sel = { tipo: "intro" };
     guardar("Categoría eliminada");
+  }
+
+  /* ---------- Deportes: división → torneo → partido ---------- */
+  const TORNEOS = ["Apertura", "Clausura"];
+  const JORNADAS = [...Array.from({ length: 22 }, (_, i) => `Jornada ${i + 1}`), "Cuartos de final · ida", "Cuartos de final · vuelta", "Semifinal · ida", "Semifinal · vuelta", "Final · ida", "Final · vuelta", "Gran final", "Supercopa", "Amistoso"];
+  const EQUIPOS = ["Saprissa", "Alajuelense", "Herediano", "Cartaginés", "San Carlos", "Puntarenas", "Pérez Zeledón", "Sporting", "Liberia", "Guanacasteca", "Santos de Guápiles", "Municipal Grecia", "Dimas Escazú", "Moravia"];
+  const ordenJornada = (j) => { const n = parseInt(String(j).replace(/\D+/g, " ").trim(), 10); const k = JORNADAS.indexOf(j); return /^Jornada/.test(j) && n ? n : k >= 0 ? 100 + k : 200; };
+  const claveTorneo = (a) => `${a.torneo || "Torneo"} ${a.anio || ""}`.trim();
+  const ordenTorneo = (k) => { const [t, y] = [k.split(" ")[0], +k.split(" ").pop() || 0]; return -(y * 10 + (t === "Apertura" ? 2 : t === "Clausura" ? 1 : 0)); };
+  H.deporte = { TORNEOS, JORNADAS, ordenJornada, claveTorneo, ordenTorneo };
+  const nombrePartido = (a) => [a.local, a.visitante].filter(Boolean).join(" vs ") || "Partido";
+  const divisionesDe = (c) => { const d = [...(c.divisiones || [])]; (c.artistas || []).forEach((a) => a.division && !d.includes(a.division) && d.push(a.division)); return d.length ? d : [...H.DIVISIONES]; };
+  // Para que lo vean todos, Deportes se edita con la sesión de administrador
+  async function conSesion(body, volver) {
+    if (!H.publicoRemoto || !H._gestion) return true;
+    if (await H._gestion.sesionPrivada()) return true;
+    H._gestion.loginPrivado(body, volver);
+    return false;
+  }
+  async function cuerpoDeportes(c, body) {
+    if (!(await conSesion(body, () => pintar()))) return;
+    const divs = divisionesDe(c);
+    const partidos = c.artistas || [];
+    body.innerHTML = `
+      <div class="adm__card">
+        <h3>Divisiones <span class="adm__crumbs">${divs.length}</span></h3>
+        <p class="help">Son las ramas de Deportes, como los artistas en Conciertos. Adentro de cada una van los torneos y los partidos.</p>
+        <div class="dep-divs">${divs.map((d) => {
+          const n = partidos.filter((a) => a.division === d).length;
+          return `<span class="dep-div">${esc(d)} <em>${n}</em>${n ? "" : `<button data-qdiv="${esc(d)}" title="Quitar división">✕</button>`}</span>`;
+        }).join("")}</div>
+        <div class="adm__row" style="margin-top:.8rem"><input type="text" id="nuevaDiv" placeholder="Ej: Liga de Ascenso, Selección, Sub-20" style="flex:1;min-width:200px" /><button class="abtn abtn--sm" id="addDiv">＋ Añadir división</button></div>
+      </div>
+      <div class="adm__card">
+        <h3>Partidos <span class="adm__crumbs">${partidos.length} en total</span></h3>
+        <p class="help">Cada partido tiene su división, torneo, jornada, los equipos, una portada y su galería.${H.publicoRemoto ? " Lo que guardes aquí lo ve cualquier visitante." : ""}</p>
+        <div class="adm__row" style="margin-bottom:.4rem"><button class="abtn abtn--pink" id="nuevoPartido">＋ Añadir partido</button></div>
+        <div id="depLista"></div>
+      </div>`;
+    const lista = $("#depLista", body);
+    lista.innerHTML = divs.map((d) => {
+      const ps = partidos.filter((a) => a.division === d);
+      if (!ps.length) return "";
+      const torneos = [...new Set(ps.map(claveTorneo))].sort((x, y) => ordenTorneo(x) - ordenTorneo(y));
+      return `<section class="dep-grupo"><h4>${esc(d)}</h4>${torneos.map((t) => `
+        <p class="dep-torneo">${esc(t)} <span>${ps.filter((a) => claveTorneo(a) === t).length} partidos</span></p>
+        <div class="alist">${ps.filter((a) => claveTorneo(a) === t).sort((x, y) => ordenJornada(x.jornada) - ordenJornada(y.jornada)).map((a) => `
+          <button class="acard" data-art="${esc(a.id)}">${miniatura(a.portada || (a.fotos || [])[0])}
+            <span>${esc(nombrePartido(a))}<small>${esc(a.jornada || "")} · ${(a.fotos || []).length} archivos</small></span></button>`).join("")}</div>`).join("")}</section>`;
+    }).join("") || '<p class="help" style="margin:.6rem 0 0">Todavía no hay partidos. Tocá «＋ Añadir partido».</p>';
+    $$("[data-art]", lista).forEach((b) => b.addEventListener("click", () => { sel = { tipo: "artista", cat: c.id, id: b.dataset.art }; pintar(); }));
+    $("#nuevoPartido", body).addEventListener("click", () => formPartido(c));
+    $("#addDiv", body).addEventListener("click", () => {
+      const v = $("#nuevaDiv", body).value.trim();
+      if (!v) return avisar("Escribí el nombre de la división");
+      if (divs.some((d) => d.toLowerCase() === v.toLowerCase())) return avisar("Esa división ya existe");
+      c.divisiones = [...divs, v];
+      guardar("División añadida");
+    });
+    $$("[data-qdiv]", body).forEach((b) => b.addEventListener("click", () => {
+      c.divisiones = divs.filter((d) => d !== b.dataset.qdiv);
+      guardar("División quitada");
+    }));
+  }
+  // Campos del partido (para crear y para editar)
+  function camposPartido(c, a = {}) {
+    const ult = JSON.parse(localStorage.getItem("hdz-ult-partido") || "{}");
+    const v = (k, def = "") => esc(a[k] ?? ult[k] ?? def);
+    const equipos = [...new Set([...EQUIPOS, ...(c.artistas || []).flatMap((x) => [x.local, x.visitante]).filter(Boolean)])];
+    const anio = new Date().getFullYear();
+    return `
+      <datalist id="dlEquipos">${equipos.map((e) => `<option value="${esc(e)}">`).join("")}</datalist>
+      <datalist id="dlJornadas">${JORNADAS.map((j) => `<option value="${esc(j)}">`).join("")}</datalist>
+      <div class="adm__fields">
+        <label>División<select id="pDiv">${divisionesDe(c).map((d) => `<option ${d === (a.division ?? ult.division) ? "selected" : ""}>${esc(d)}</option>`).join("")}</select></label>
+        <label>Torneo<select id="pTorneo">${TORNEOS.map((t) => `<option ${t === (a.torneo ?? ult.torneo) ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label>Año<input type="number" id="pAnio" min="2000" max="2100" value="${v("anio", anio)}" /></label>
+        <label>Jornada<input type="text" id="pJornada" list="dlJornadas" value="${esc(a.jornada || "")}" placeholder="Ej: Jornada 1" /></label>
+        <label>Equipo local *<input type="text" id="pLocal" list="dlEquipos" value="${esc(a.local || "")}" placeholder="Ej: Saprissa" /></label>
+        <label>Rival (visitante) *<input type="text" id="pVisita" list="dlEquipos" value="${esc(a.visitante || "")}" placeholder="Ej: Alajuelense" /></label>
+        <label>Fecha (opcional)<input type="date" id="pFecha" value="${esc(a.fecha || "")}" /></label>
+        <label>Estadio (opcional)<input type="text" id="pLugar" value="${esc(a.lugar || "")}" placeholder="Ej: Estadio Ricardo Saprissa" /></label>
+      </div>`;
+  }
+  function leerPartido() {
+    const r = {
+      division: $("#pDiv").value, torneo: $("#pTorneo").value, anio: $("#pAnio").value.trim(),
+      jornada: $("#pJornada").value.trim(), local: $("#pLocal").value.trim(), visitante: $("#pVisita").value.trim(),
+      fecha: $("#pFecha").value, lugar: $("#pLugar").value.trim(),
+    };
+    if (!r.local || !r.visitante) { avisar("Escribí los dos equipos"); return null; }
+    localStorage.setItem("hdz-ult-partido", JSON.stringify({ division: r.division, torneo: r.torneo, anio: r.anio }));
+    return { ...r, nombre: nombrePartido(r) };
+  }
+  function formPartido(c) {
+    $("#catBody").insertAdjacentHTML("afterbegin", `
+      <div class="adm__card" id="formArt">
+        <h3>Nuevo partido</h3>
+        ${camposPartido(c)}
+        <p class="help" style="margin:.9rem 0 .5rem">Portada (foto o video) — opcional, se puede agregar después:</p>
+        ${drop("Elegir portada", false, "image/*,video/*", true)}
+        <div class="adm__row"><button class="abtn abtn--pink" id="crearArt">Crear partido</button><button class="abtn" id="cancelArt">Cancelar</button></div>
+      </div>`);
+    let portada = null;
+    const form = $("#formArt");
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+    zonaDrop($(".drop", form), async (files) => {
+      const [ref] = await subir([files[0]], $(".progress", form), { remoto: true });
+      if (!ref) return;
+      if (portada) await H.borrarArchivo(portada);
+      portada = ref;
+      $(".drop strong", form).textContent = "✓ " + (ref.nombre || "Portada lista");
+    });
+    $("#pLocal").focus();
+    $("#cancelArt").addEventListener("click", async () => { if (portada) await H.borrarArchivo(portada); pintar(); });
+    $("#crearArt").addEventListener("click", () => {
+      const datos = leerPartido();
+      if (!datos) return;
+      const base = `${datos.local}-${datos.visitante}-${datos.torneo}-${datos.anio}-${datos.jornada || ""}`;
+      const a = { id: idUnico(base, c.artistas || []), ...datos, portada, fotos: [] };
+      c.artistas = (c.artistas || []).concat(a);
+      sel = { tipo: "artista", cat: c.id, id: a.id };
+      guardar("Partido creado");
+    });
+  }
+  async function pPartido(c, a) {
+    $("#crumbs").innerHTML = `<p class="adm__crumbs"><button id="volver">${esc(c.nombre)}</button> / ${esc(a.division || "Partido")}</p><h2>${esc(nombrePartido(a))}</h2>`;
+    $("#volver").addEventListener("click", () => { sel = { tipo: "cat", id: c.id }; pintar(); });
+    if (!(await conSesion($("#content"), () => pintar()))) return;
+    $("#content").innerHTML = `
+      <div class="adm__card">
+        <h3>Datos del partido
+          <span class="adm__row"><button class="abtn abtn--sm abtn--danger" id="borrarArt">Eliminar partido</button></span>
+        </h3>
+        ${camposPartido(c, a)}
+        <div class="adm__row" style="margin-top:.9rem"><button class="abtn abtn--pink abtn--sm" id="guardarArt">Guardar cambios</button></div>
+      </div>
+      ${bloqueMedios(a, "del partido")}`;
+    $("#guardarArt").addEventListener("click", () => {
+      const datos = leerPartido();
+      if (!datos) return;
+      Object.assign(a, datos);
+      guardar("Partido guardado");
+    });
+    $("#borrarArt").addEventListener("click", async () => {
+      if (!confirm(`¿Eliminar el partido "${nombrePartido(a)}" y sus ${(a.fotos || []).length} archivos?`)) return;
+      c.artistas.splice(c.artistas.indexOf(a), 1);
+      for (const r of [a.portada, ...(a.fotos || [])].filter(Boolean)) await soltarRef(r);
+      sel = { tipo: "cat", id: c.id };
+      guardar("Partido eliminado");
+    });
+    conectarMedios(a, { remoto: true });
+  }
+  // Portada + galería (compartido por artistas y partidos)
+  function bloqueMedios(a, de) {
+    return `
+      <div class="adm__card">
+        <h3>Portada (foto o video)</h3>
+        <p class="help">Es lo que se ve en la tarjeta y arriba de la galería. También podés marcar cualquier foto de la galería con ★.</p>
+        <div class="cover">
+          <div class="cover__img">${miniatura(a.portada)}</div>
+          <div style="flex:1;min-width:220px" id="dropPortada">${drop(a.portada ? "Reemplazar portada" : "Subir portada", false, "image/*,video/*", true)}
+            ${a.portada ? '<button class="abtn abtn--sm abtn--danger" id="quitarPortada">Quitar portada</button>' : ""}</div>
+        </div>
+      </div>
+      <div class="adm__card">
+        <h3>Galería <span class="adm__crumbs">${(a.fotos || []).length} archivos</span></h3>
+        <div id="dropFotos">${drop("Subí las fotos y videos " + de)}</div>
+        <div class="thumbs" id="thumbs"></div>
+      </div>`;
+  }
+  function conectarMedios(a, opts = {}) {
+    zonaDrop($("#dropPortada .drop"), async (files) => {
+      const [ref] = await subir([files[0]], $("#dropPortada .progress"), opts);
+      if (!ref) return;
+      const viejo = a.portada;
+      a.portada = ref;
+      await soltarRef(viejo);
+      guardar("Portada actualizada");
+    });
+    $("#quitarPortada")?.addEventListener("click", async () => {
+      const viejo = a.portada;
+      a.portada = null;
+      await soltarRef(viejo);
+      guardar("Portada quitada");
+    });
+    zonaDrop($("#dropFotos .drop"), async (files) => {
+      const refs = await subir(files, $("#dropFotos .progress"), opts);
+      if (!refs.length) return;
+      a.fotos = (a.fotos || []).concat(refs);
+      guardar(`${refs.length} archivo(s) agregados`);
+    });
+    thumbs($("#thumbs"), a.fotos || [], a.portada, {
+      onCover: async (r) => {
+        const viejo = a.portada;
+        a.portada = viejo && viejo.id === r.id ? null : { ...r };
+        await soltarRef(viejo);
+        guardar("Portada actualizada");
+      },
+      onDelete: async (r, k) => {
+        a.fotos.splice(k, 1);
+        if (a.portada && a.portada.id === r.id) a.portada = null;
+        await soltarRef(r);
+        guardar("Archivo quitado");
+      },
+    });
   }
 
   /* ---------- Artista ---------- */

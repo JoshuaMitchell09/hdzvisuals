@@ -76,6 +76,10 @@ window.HDZ = window.HDZ || {};
   // mientras el portafolio y la galería siguen saliendo de lo publicado en el sitio.
   H.publicoRemoto = hayRemoto && !!CFG.SUPABASE_SOLO_PRIVADO;
   const CLAVES_PUBLICAS = ["blog", "eventos", "secciones", "sobre"];
+  // Categorías con ramas: «artistas» (conciertos) y «deportes» (división → torneo → partido)
+  H.conRamas = (c) => !!c && (c.tipo === "artistas" || c.tipo === "deportes");
+  H.DIVISIONES = ["Primera División Masculina", "Primera División Femenina"];
+  const esDeporte = (c) => c && c.tipo === "deportes";
   // Lectura liviana (sin cargar la librería de Supabase) para cualquier visitante
   async function leerPublico() {
     const ctl = new AbortController();
@@ -146,6 +150,13 @@ window.HDZ = window.HDZ || {};
       H.blogSoloLocal = ((local && local.blog) || []).filter((b) => !enLinea.has(b.id)).length;
       if (pub) {
         for (const k of CLAVES_PUBLICAS) if (pub[k] !== undefined) base[k] = pub[k];
+        // Deportes: lo publicado en línea manda sobre lo del sitio
+        for (const pc of pub.deportes || []) {
+          if (!pc || !pc.id) continue;
+          base.categorias = base.categorias || [];
+          const i = base.categorias.findIndex((c) => c.id === pc.id);
+          if (i >= 0) base.categorias[i] = pc; else base.categorias.push(pc);
+        }
         // conservar en este navegador lo que todavía no se publicó
         if (H.blogSoloLocal) base.blog = [...(pub.blog || []), ...local.blog.filter((b) => !enLinea.has(b.id))];
       }
@@ -166,6 +177,17 @@ window.HDZ = window.HDZ || {};
       const f = data.sobre.foto, blob = await idb.get("media", f.id);
       if (blob) { const r = await subirRemoto(blob, f.nombre || `${f.id}.${f.ext || H.extDe(blob)}`, f.tipo, f.id); Object.assign(f, { src: r.src, ruta: r.ruta, ext: r.ext }); subidas++; }
     }
+    // partidos de deportes con fotos guardadas solo en este navegador
+    for (const c of (data.categorias || []).filter(esDeporte)) {
+      for (const ref of [c.portada, ...(c.artistas || []).flatMap((a) => [a.portada, ...(a.fotos || [])])].filter(Boolean)) {
+        if (ref.src) continue;
+        const blob = await idb.get("media", ref.id);
+        if (!blob) continue;
+        const r = await subirRemoto(blob, ref.nombre || `${ref.id}.${ref.ext || H.extDe(blob)}`, ref.tipo, ref.id);
+        Object.assign(ref, { src: r.src, ruta: r.ruta, ext: r.ext, mini: r.mini, rutaMini: r.rutaMini });
+        subidas++;
+      }
+    }
     for (const b of data.blog || []) {
       for (const ref of [b.portada, ...(b.fotos || [])].filter(Boolean)) {
         if (ref.src) continue;
@@ -182,6 +204,8 @@ window.HDZ = window.HDZ || {};
     const sb = await H.sb();
     const pub = { v: 2 };
     for (const k of CLAVES_PUBLICAS) if (data[k] !== undefined) pub[k] = data[k];
+    const dep = (data.categorias || []).filter(esDeporte);
+    if (dep.length) pub.deportes = dep;
     const { error } = await sb.from("sitio").upsert({ id: 1, data: pub, updated_at: new Date().toISOString() });
     if (error) throw new Error(/row-level security/i.test(error.message) ? "Tu cuenta no tiene permiso para publicar. Volvé a iniciar sesión." : error.message);
     H.publicoEnLinea = true;
@@ -246,6 +270,18 @@ window.HDZ = window.HDZ || {};
     const out = await new Promise((r) => c.toBlob(r, tipo, 0.88));
     return out && out.size < file.size ? out : file;
   }
+  // Versión chica (webp) para las rejillas: carga rápido en el celular
+  async function reducir(blob, max = 900) {
+    if (!String(blob.type).startsWith("image/") || blob.type === "image/gif") return null;
+    let bmp;
+    try { bmp = await createImageBitmap(blob, { imageOrientation: "from-image" }); } catch { return null; }
+    const escala = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * escala); c.height = Math.round(bmp.height * escala);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close && bmp.close();
+    return new Promise((r) => c.toBlob(r, "image/webp", 0.8));
+  }
   // Sube un archivo a Supabase Storage (visible para todos) y devuelve su dirección pública
   async function subirRemoto(blob, nombre, tipo, id = H.uid()) {
     if (blob.size > 50 * 1024 * 1024) throw new Error("pesa más de 50 MB (límite de Supabase gratis). Comprimilo antes de subirlo.");
@@ -255,7 +291,17 @@ window.HDZ = window.HDZ || {};
     const { error } = await sb.storage.from(BUCKET).upload(ruta, blob, { contentType: blob.type || undefined, cacheControl: "31536000", upsert: true });
     if (error) throw new Error(error.message);
     const { data } = sb.storage.from(BUCKET).getPublicUrl(ruta);
-    return { id, tipo: tipo || (String(blob.type).startsWith("video/") ? "video" : "img"), ext, src: data.publicUrl, ruta, nombre };
+    const out = { id, tipo: tipo || (String(blob.type).startsWith("video/") ? "video" : "img"), ext, src: data.publicUrl, ruta, nombre };
+    // miniatura (si falla, se usa la foto completa)
+    try {
+      const chica = await reducir(blob);
+      if (chica && chica.size < blob.size) {
+        const rutaMini = `media/${id}-mini.webp`;
+        const r2 = await sb.storage.from(BUCKET).upload(rutaMini, chica, { contentType: "image/webp", cacheControl: "31536000", upsert: true });
+        if (!r2.error) Object.assign(out, { mini: sb.storage.from(BUCKET).getPublicUrl(rutaMini).data.publicUrl, rutaMini });
+      }
+    } catch (e) { console.warn("miniatura", e); }
+    return out;
   }
   // Guarda un archivo y devuelve su referencia {id, tipo, ext}
   // opts.remoto: subirlo a Supabase para que lo vean todos (fotos del blog)
@@ -271,7 +317,7 @@ window.HDZ = window.HDZ || {};
   };
   H.borrarArchivo = async (ref) => {
     if (ref && ref.ruta && hayRemoto) {
-      try { const sb = await H.sb(); await sb.storage.from(BUCKET).remove([ref.ruta]); } catch (e) { console.warn(e); }
+      try { const sb = await H.sb(); await sb.storage.from(BUCKET).remove([ref.ruta, ref.rutaMini].filter(Boolean)); } catch (e) { console.warn(e); }
       return;
     }
     if (!ref || ref.src) return;

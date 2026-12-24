@@ -48,9 +48,9 @@
     return img;
   }
   const portadaCat = (c) =>
-    c.portada || (c.tipo === "artistas" ? (c.artistas || []).map((a) => a.portada || (a.fotos || [])[0]).find(Boolean) : (c.fotos || [])[0]) || null;
-  const fotosCat = (c) => (c.tipo === "artistas" ? (c.artistas || []).flatMap((a) => (a.fotos || []).map((f) => ({ ref: f, titulo: a.nombre }))) : (c.fotos || []).map((f) => ({ ref: f, titulo: c.nombre })));
-  const contar = (c) => (c.tipo === "artistas" ? `${(c.artistas || []).length} artistas · ${fotosCat(c).length} archivos` : `${(c.fotos || []).length} archivos`);
+    c.portada || (H.conRamas(c) ? (c.artistas || []).map((a) => a.portada || (a.fotos || [])[0]).find(Boolean) : (c.fotos || [])[0]) || null;
+  const fotosCat = (c) => (H.conRamas(c) ? (c.artistas || []).flatMap((a) => (a.fotos || []).map((f) => ({ ref: f, titulo: a.nombre }))) : (c.fotos || []).map((f) => ({ ref: f, titulo: c.nombre })));
+  const contar = (c) => (c.tipo === "deportes" ? `${(c.artistas || []).length} partidos · ${fotosCat(c).length} archivos` : c.tipo === "artistas" ? `${(c.artistas || []).length} artistas · ${fotosCat(c).length} archivos` : `${(c.fotos || []).length} archivos`);
   const COLORES = ["var(--pink)", "var(--yellow)", "var(--green)", "var(--blue)", "#8b5cf6"];
   const ICONOS = {
     conciertos: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
@@ -466,14 +466,14 @@
     const cat = data.categorias.find((c) => c.id === decodeURIComponent(m[1]));
     if (!cat) { location.hash = "#portafolio"; return; }
     if (m[2]) {
-      const lista = cat.artistas && cat.artistas.length ? cat.artistas : artistasDemo();
+      const lista = cat.artistas && cat.artistas.length ? cat.artistas : cat.tipo === "deportes" ? [] : artistasDemo();
       const art = lista.find((a) => a.id === decodeURIComponent(m[2]));
       if (!art) { location.hash = `#/c/${cat.id}`; return; }
       vistaArtista(cat, art);
       viewBack.querySelector("span").textContent = cat.nombre;
       viewBack.onclick = () => (location.hash = `#/c/${cat.id}`);
     } else {
-      cat.tipo === "artistas" ? vistaArtistas(cat) : vistaGeneral(cat);
+      cat.tipo === "deportes" ? vistaDeportes(cat) : cat.tipo === "artistas" ? vistaArtistas(cat) : vistaGeneral(cat);
       viewBack.querySelector("span").textContent = "Portafolio";
       viewBack.onclick = () => (location.hash = "#portafolio");
     }
@@ -542,7 +542,8 @@
       <div class="artist__hero" id="artHero">
         <div class="artist__info">
           <h2 class="view__title">${esc(a.nombre)}</h2>
-          <p class="artist__meta">${esc([a.lugar, a.fecha, `${fotos.length} archivos`].filter(Boolean).join(" · "))}</p>
+          ${a.division ? `<p class="artist__meta">${esc([a.division, [a.torneo, a.anio].filter(Boolean).join(" "), a.jornada].filter(Boolean).join(" · "))}</p>` : ""}
+          <p class="artist__meta">${esc([a.lugar, a.division && a.fecha ? fechaDep(a.fecha) : a.fecha, `${fotos.length} archivos`].filter(Boolean).join(" · "))}</p>
         </div>
       </div>
       <div class="grid" id="grid"></div>`;
@@ -557,7 +558,66 @@
     }
   }
 
-  // Categoría general (Deportes, Retratos, …)
+  // Deportes: división → torneo → partidos
+
+  const fechaDep = (iso) => { const d = new Date(iso + "T12:00:00"); return isNaN(d) ? iso : d.toLocaleDateString("es-CR", { day: "numeric", month: "short", year: "numeric" }); };
+  const filtroDep = {};
+  function vistaDeportes(cat) {
+    const D = H.deporte || { ordenJornada: () => 0, claveTorneo: (a) => `${a.torneo || ""} ${a.anio || ""}`.trim(), ordenTorneo: () => 0 };
+    const partidos = cat.artistas || [];
+    const divs = [...(cat.divisiones || [])];
+    partidos.forEach((a) => a.division && !divs.includes(a.division) && divs.push(a.division));
+    const conPartidos = divs.filter((d) => partidos.some((a) => a.division === d));
+    const f = (filtroDep[cat.id] = filtroDep[cat.id] || {});
+    if (!conPartidos.includes(f.div)) f.div = conPartidos[0];
+    const pintarDep = () => {
+      const ps = partidos.filter((a) => a.division === f.div);
+      const torneos = [...new Set(ps.map(D.claveTorneo))].sort((x, y) => D.ordenTorneo(x) - D.ordenTorneo(y));
+      if (!torneos.includes(f.torneo)) f.torneo = torneos[0];
+      const lista = ps.filter((a) => D.claveTorneo(a) === f.torneo).sort((x, y) => D.ordenJornada(x.jornada) - D.ordenJornada(y.jornada));
+      $("#depTorneos", viewBody).innerHTML = torneos.map((t) => `<button class="dep__chip ${t === f.torneo ? "is-on" : ""}" data-t="${esc(t)}">${esc(t)}</button>`).join("");
+      const grid = $("#depGrid", viewBody);
+      grid.innerHTML = "";
+      lista.forEach((a, i) => {
+        const b = document.createElement("button");
+        b.className = "dep__card";
+        b.dataset.cursor = "";
+        b.style.transitionDelay = (i % 3) * 0.06 + "s";
+        const n = (a.fotos || []).length;
+        b.innerHTML = `<span class="dep__media"></span>
+          <span class="dep__info">
+            ${a.jornada ? `<span class="dep__jornada">${esc(a.jornada)}</span>` : ""}
+            <span class="dep__vs"><span>${esc(a.local || "")}</span><i>vs</i><span>${esc(a.visitante || "")}</span></span>
+            <small>${esc([a.lugar, a.fecha ? fechaDep(a.fecha) : "", n ? `${n} ${n === 1 ? "foto" : "fotos"}` : ""].filter(Boolean).join(" · "))}</small>
+          </span>`;
+        b.querySelector(".dep__media").appendChild(medio(a.portada || (a.fotos || [])[0], { fondo: i * 7 + 2, w: 800, h: 600 }));
+        b.addEventListener("click", (e) => { origen(e); location.hash = `#/c/${cat.id}/${a.id}`; });
+        grid.appendChild(b);
+        requestAnimationFrame(() => b.classList.add("is-visible"));
+      });
+      $$("[data-t]", viewBody).forEach((x) => x.addEventListener("click", () => { f.torneo = x.dataset.t; pintarDep(); }));
+    };
+    viewBody.innerHTML = `
+      <div class="view__head">
+        <h2 class="view__title">${esc(cat.nombre)}</h2>
+        ${cat.descripcion ? `<p class="view__desc">${esc(cat.descripcion)}</p>` : ""}
+        <p class="view__count">${partidos.length} ${partidos.length === 1 ? "partido" : "partidos"} · ${fotosCat(cat).length} archivos</p>
+      </div>
+      ${conPartidos.length ? `
+        <div class="dep__tabs" role="tablist">${conPartidos.map((d) => `<button role="tab" class="dep__tab ${d === f.div ? "is-on" : ""}" data-d="${esc(d)}">${esc(d)}</button>`).join("")}</div>
+        <div class="dep__torneos" id="depTorneos"></div>
+        <div class="dep__grid" id="depGrid"></div>`
+      : `<div class="view__empty"><strong>Galería en camino</strong>Pronto habrá partidos de ${esc(divs.join(" y ").toLowerCase() || "fútbol")}.</div>`}`;
+    if (!conPartidos.length) return;
+    $$("[data-d]", viewBody).forEach((x) => x.addEventListener("click", () => {
+      f.div = x.dataset.d; f.torneo = null;
+      $$("[data-d]", viewBody).forEach((y) => y.classList.toggle("is-on", y === x));
+      pintarDep();
+    }));
+    pintarDep();
+  }
+
+  // Categoría general (Retratos, Actividades, …)
   function vistaGeneral(cat) {
     const fotos = cat.fotos || [];
     viewBody.innerHTML = `
