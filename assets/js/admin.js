@@ -229,7 +229,9 @@ const ADMIN_PIN = "hdz2026";
     if (sel.tipo === "cat" && !cat(sel.id)) sel = { tipo: "intro" };
     if (sel.tipo === "artista" && !(cat(sel.cat)?.artistas || []).some((a) => a.id === sel.id)) sel = { tipo: "cat", id: sel.cat };
     const sb = H.modo === "supabase";
-    const origen = sb
+    const origen = H.publicoRemoto
+      ? (H.portSoloLocal ? "" : "Todo lo que guardás se publica <b>en línea</b> y lo ve cualquier persona.")
+      : sb
       ? (H.errorRemoto ? `<b style="color:#ff7b93">Sin conexión con Supabase:</b> ${esc(H.errorRemoto)}` : `Conectado a <b>Supabase</b>${usuario ? " como <b>" + esc(usuario.email) + "</b>" : ""}. Los cambios se publican al instante.`)
       : { local: "Hay cambios guardados <b>en este navegador</b>.", publicado: "Mostrando el portafolio <b>publicado</b>.", nuevo: "Portafolio <b>vacío</b>: empezá a subir fotos." }[H.origen];
     root.innerHTML = `
@@ -254,7 +256,10 @@ const ADMIN_PIN = "hdz2026";
           </nav>
           <div class="adm__foot">
             <p class="adm__status">${origen}</p>
-            ${sb ? `
+            ${H.publicoRemoto ? `
+            ${H.portSoloLocal ? `<p class="adm__status"><b style="color:#fdd06a">${H.portSoloLocal} ${H.portSoloLocal === 1 ? "archivo está" : "archivos están"} solo en este navegador.</b> Nadie más ${H.portSoloLocal === 1 ? "lo" : "los"} ve todavía.</p>
+            <button class="abtn abtn--pink" id="publicarPort">⬆ Publicar para todos</button>` : ""}
+            <button class="abtn abtn--sm" id="salirLocal">Cerrar sesión</button>` : sb ? `
             <button class="abtn abtn--sm" id="migrar" hidden>⬆ Subir lo guardado en este navegador</button>
             <button class="abtn abtn--sm" id="respaldo">⬇ Descargar respaldo</button>
             <button class="abtn abtn--sm abtn--danger" id="salir">Cerrar sesión</button>` : `
@@ -285,6 +290,18 @@ const ADMIN_PIN = "hdz2026";
       cerrar(); avisar("Sesión cerrada");
     });
     $("#respaldo")?.addEventListener("click", respaldo);
+    $("#publicarPort")?.addEventListener("click", async (e) => {
+      const b = e.currentTarget;
+      if (!(await H.auth.usuario().catch(() => null))) {
+        sel = { tipo: "cat", id: (data.categorias[0] || {}).id }; pintar();
+        return avisar("Iniciá sesión con tu correo de Supabase y volvé a tocar «Publicar para todos»");
+      }
+      b.disabled = true;
+      const total = H.portSoloLocal;
+      H.alSubir = (k) => { b.textContent = `Subiendo ${Math.min(k, total)} de ${total}…`; };
+      await guardar("Publicado: ya lo ve cualquier persona");
+      H.alSubir = null;
+    });
     $("#salir")?.addEventListener("click", async () => { await H.auth.salir(); usuario = null; cerrar(); avisar("Sesión cerrada"); });
     if (sb) H.localGuardado().then((l) => { if (l && $("#migrar")) { $("#migrar").hidden = false; $("#migrar").onclick = () => migrar(l); } });
     const pag = (H.adminPaginas || {})[sel.tipo];
@@ -410,7 +427,8 @@ const ADMIN_PIN = "hdz2026";
   }
 
   /* ---------- Intro ---------- */
-  function pIntro() {
+  async function pIntro() {
+    if (H.publicoRemoto && !(await conSesion($("#content"), () => pintar()))) { $("#crumbs").innerHTML = `<p class="adm__crumbs">Inicio</p><h2>Videos de intro</h2>`; return; }
     // compatibilidad: un solo intro viejo pasa a la lista
     if (data.intro && !(data.intros || []).length) { data.intros = [data.intro]; data.intro = null; }
     data.intros = data.intros || [];
@@ -443,8 +461,9 @@ const ADMIN_PIN = "hdz2026";
   }
 
   /* ---------- Categoría ---------- */
-  function pCategoria(c) {
+  async function pCategoria(c) {
     const idx = data.categorias.indexOf(c);
+    if (H.publicoRemoto && !(await conSesion($("#content"), () => pintar()))) { $("#crumbs").innerHTML = `<p class="adm__crumbs">Categoría</p><h2>${esc(c.nombre)}</h2>`; return; }
     const vacia = H.conRamas(c) ? !(c.artistas || []).length : !(c.fotos || []).length;
     $("#crumbs").innerHTML = `<p class="adm__crumbs">Categoría ${idx + 1} de ${data.categorias.length}</p><h2>${esc(c.nombre)}</h2>`;
     $("#content").innerHTML = `
@@ -793,8 +812,9 @@ const ADMIN_PIN = "hdz2026";
       guardar("Artista creado");
     });
   }
-  function pArtista(c, a) {
+  async function pArtista(c, a) {
     const i = c.artistas.indexOf(a);
+    if (H.publicoRemoto && !(await conSesion($("#content"), () => pintar()))) { $("#crumbs").innerHTML = `<p class="adm__crumbs">${esc(c.nombre)}</p><h2>${esc(a.nombre)}</h2>`; return; }
     $("#crumbs").innerHTML = `<p class="adm__crumbs"><button id="volver">${esc(c.nombre)}</button> / Artista</p><h2>${esc(a.nombre)}</h2>`;
     $("#volver").addEventListener("click", () => { sel = { tipo: "cat", id: c.id }; pintar(); });
     $("#content").innerHTML = `

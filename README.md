@@ -130,3 +130,10 @@ Primera División Femenina, y las que se agreguen), adentro el **torneo y año**
 **partidos** (equipo local vs rival, jornada, fecha y estadio opcionales, portada y galería).
 Se administra desde el panel (Categorías → Deportes) con la sesión de administrador y se publica en línea al
 instante (tabla `sitio`, fotos con miniatura en el bucket). `generar-portafolio.py` la conserva tal cual.
+
+## Portafolio en línea
+
+Desde dic. 2026 todo el portafolio (categorías, artistas, partidos e intros) se publica en Supabase al guardar
+desde el panel, igual que el blog: lo que se sube lo ve cualquier visitante. `assets/portafolio.js` queda como base
+inicial; una vez publicado, manda lo que está en línea. Si un navegador tiene fotos subidas con la versión anterior
+(solo en ese navegador), el panel muestra «N archivos están solo en este navegador · Publicar para todos».

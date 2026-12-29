@@ -79,7 +79,6 @@ window.HDZ = window.HDZ || {};
   // Categorías con ramas: «artistas» (conciertos) y «deportes» (división → torneo → partido)
   H.conRamas = (c) => !!c && (c.tipo === "artistas" || c.tipo === "deportes");
   H.DIVISIONES = ["Primera División Masculina", "Primera División Femenina"];
-  const esDeporte = (c) => c && c.tipo === "deportes";
   // Lectura liviana (sin cargar la librería de Supabase) para cualquier visitante
   async function leerPublico() {
     const ctl = new AbortController();
@@ -139,7 +138,7 @@ window.HDZ = window.HDZ || {};
     let local = null;
     try { local = await idb.get("estado", "portafolio"); } catch (e) { console.warn("IndexedDB no disponible", e); }
     let base;
-    if (local) { H.origen = "local"; base = local; }
+    if (local) { H.origen = "local"; base = JSON.parse(JSON.stringify(local)); }
     else if (window.PORTAFOLIO) { H.origen = "publicado"; base = JSON.parse(JSON.stringify(window.PORTAFOLIO)); }
     else { H.origen = "nuevo"; base = H.DEFAULT(); }
     if (H.publicoRemoto) {
@@ -150,19 +149,63 @@ window.HDZ = window.HDZ || {};
       H.blogSoloLocal = ((local && local.blog) || []).filter((b) => !enLinea.has(b.id)).length;
       if (pub) {
         for (const k of CLAVES_PUBLICAS) if (pub[k] !== undefined) base[k] = pub[k];
-        // Deportes: lo publicado en línea manda sobre lo del sitio
-        for (const pc of pub.deportes || []) {
-          if (!pc || !pc.id) continue;
-          base.categorias = base.categorias || [];
-          const i = base.categorias.findIndex((c) => c.id === pc.id);
-          if (i >= 0) base.categorias[i] = pc; else base.categorias.push(pc);
+        // Portafolio: lo publicado en línea manda (si todavía no hay, lo del sitio + Deportes en línea)
+        const repo = window.PORTAFOLIO ? JSON.parse(JSON.stringify(window.PORTAFOLIO)) : H.DEFAULT();
+        if (Array.isArray(pub.categorias)) base.categorias = pub.categorias;
+        else {
+          base.categorias = repo.categorias || [];
+          for (const pc of pub.deportes || []) {
+            if (!pc || !pc.id) continue;
+            const i = base.categorias.findIndex((c) => c.id === pc.id);
+            if (i >= 0) base.categorias[i] = pc; else base.categorias.push(pc);
+          }
         }
+        base.intros = Array.isArray(pub.intros) ? pub.intros : repo.intros || [];
+        if (Array.isArray(pub.intros)) base.intro = null;
         // conservar en este navegador lo que todavía no se publicó
         if (H.blogSoloLocal) base.blog = [...(pub.blog || []), ...local.blog.filter((b) => !enLinea.has(b.id))];
+      } else if (local) {
+        // sin conexión con lo publicado: el portafolio del sitio + lo de este navegador
+        const repo = window.PORTAFOLIO ? JSON.parse(JSON.stringify(window.PORTAFOLIO)) : H.DEFAULT();
+        base.categorias = repo.categorias || []; base.intros = repo.intros || [];
       }
+      // fotos y videos subidos solo en este navegador: se suman para poder publicarlos
+      H.portSoloLocal = local ? mezclarPendientes(base, local) : 0;
     }
     return base;
   };
+  // Una referencia está «pendiente» si vive solo en este navegador (sin dirección pública)
+  const pendiente = (r) => r && !r.src;
+  // Suma a «base» las categorías, artistas/partidos, fotos e intros que solo existen en «local». Devuelve cuántos archivos.
+  function mezclarPendientes(base, local) {
+    let n = 0;
+    const ids = (l) => new Set((l || []).map((r) => r && r.id));
+    base.categorias = base.categorias || [];
+    for (const lc of local.categorias || []) {
+      let c = base.categorias.find((x) => x.id === lc.id);
+      const tienePend = [lc.portada, ...(lc.fotos || []), ...(lc.artistas || []).flatMap((a) => [a.portada, ...(a.fotos || [])])].some(pendiente);
+      if (!c) { if (!tienePend) continue; c = { ...lc, fotos: lc.fotos ? [] : undefined, artistas: lc.artistas ? [] : undefined }; base.categorias.push(c); }
+      if (pendiente(lc.portada)) { c.portada = lc.portada; if (!(lc.fotos || []).some((f) => f.id === lc.portada.id)) n++; }
+      if (lc.fotos) {
+        c.fotos = c.fotos || [];
+        const ya = ids(c.fotos);
+        for (const f of lc.fotos) if (pendiente(f) && !ya.has(f.id)) { c.fotos.push(f); n++; }
+      }
+      for (const la of lc.artistas || []) {
+        const pend = [la.portada, ...(la.fotos || [])].filter(pendiente);
+        if (!pend.length) continue;
+        c.artistas = c.artistas || [];
+        let a = c.artistas.find((x) => x.id === la.id);
+        if (!a) { a = { ...la, portada: null, fotos: [] }; c.artistas.push(a); }
+        if (pendiente(la.portada)) { a.portada = la.portada; if (!(la.fotos || []).some((f) => f.id === la.portada.id)) n++; }
+        const ya = ids(a.fotos);
+        for (const f of la.fotos || []) if (pendiente(f) && !ya.has(f.id)) { a.fotos.push(f); n++; }
+      }
+    }
+    const yaI = ids(base.intros);
+    for (const v of [local.intro, ...(local.intros || [])]) if (pendiente(v) && !yaI.has(v.id)) { base.intros = [...(base.intros || []), v]; n++; }
+    return n;
+  }
   H.leerPublico = leerPublico;
   // Publica blog, agenda y secciones para todos (requiere sesión de administrador).
   // Sube antes a Supabase las fotos del blog que estuvieran guardadas solo en este navegador.
@@ -177,16 +220,19 @@ window.HDZ = window.HDZ || {};
       const f = data.sobre.foto, blob = await idb.get("media", f.id);
       if (blob) { const r = await subirRemoto(blob, f.nombre || `${f.id}.${f.ext || H.extDe(blob)}`, f.tipo, f.id); Object.assign(f, { src: r.src, ruta: r.ruta, ext: r.ext }); subidas++; }
     }
-    // partidos de deportes con fotos guardadas solo en este navegador
-    for (const c of (data.categorias || []).filter(esDeporte)) {
-      for (const ref of [c.portada, ...(c.artistas || []).flatMap((a) => [a.portada, ...(a.fotos || [])])].filter(Boolean)) {
-        if (ref.src) continue;
-        const blob = await idb.get("media", ref.id);
-        if (!blob) continue;
-        const r = await subirRemoto(blob, ref.nombre || `${ref.id}.${ref.ext || H.extDe(blob)}`, ref.tipo, ref.id);
-        Object.assign(ref, { src: r.src, ruta: r.ruta, ext: r.ext, mini: r.mini, rutaMini: r.rutaMini });
-        subidas++;
-      }
+    // fotos y videos del portafolio (y portadas copiadas) guardados solo en este navegador
+    const hechas = new Map();
+    for (const ref of H.todasLasRefs(data)) {
+      if (!ref || ref.src) continue;
+      if (hechas.has(ref.id)) { Object.assign(ref, hechas.get(ref.id)); continue; }
+      const blob = await idb.get("media", ref.id);
+      if (!blob) continue;
+      if (H.alSubir) H.alSubir(subidas + 1);
+      const r = await subirRemoto(blob, ref.nombre || `${ref.id}.${ref.ext || H.extDe(blob)}`, ref.tipo, ref.id);
+      const dir = { src: r.src, ruta: r.ruta, ext: r.ext, mini: r.mini, rutaMini: r.rutaMini };
+      hechas.set(ref.id, dir);
+      Object.assign(ref, dir);
+      subidas++;
     }
     for (const b of data.blog || []) {
       for (const ref of [b.portada, ...(b.fotos || [])].filter(Boolean)) {
@@ -204,12 +250,14 @@ window.HDZ = window.HDZ || {};
     const sb = await H.sb();
     const pub = { v: 2 };
     for (const k of CLAVES_PUBLICAS) if (data[k] !== undefined) pub[k] = data[k];
-    const dep = (data.categorias || []).filter(esDeporte);
-    if (dep.length) pub.deportes = dep;
+    // todo el portafolio (categorías, artistas, partidos e intros) en línea
+    pub.categorias = data.categorias || [];
+    pub.intros = (data.intros && data.intros.length) ? data.intros : (data.intro ? [data.intro] : []);
     const { error } = await sb.from("sitio").upsert({ id: 1, data: pub, updated_at: new Date().toISOString() });
     if (error) throw new Error(/row-level security/i.test(error.message) ? "Tu cuenta no tiene permiso para publicar. Volvé a iniciar sesión." : error.message);
     H.publicoEnLinea = true;
     H.blogSoloLocal = 0;
+    H.portSoloLocal = 0;
     return "ok";
   };
   H.guardar = async (data) => {
@@ -308,7 +356,7 @@ window.HDZ = window.HDZ || {};
   H.agregarArchivo = async (file, opts = {}) => {
     const blob = await optimizar(file);
     const id = H.uid();
-    if (H.modo === "supabase" || (opts.remoto && H.publicoRemoto)) {
+    if (H.modo === "supabase" || (H.publicoRemoto && opts.remoto !== false)) {
       return subirRemoto(blob, file.name, file.type.startsWith("video/") ? "video" : "img", id);
     }
     await idb.put("media", id, blob);
